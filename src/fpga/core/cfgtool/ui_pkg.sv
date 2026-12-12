@@ -118,6 +118,8 @@ package ui_pkg;
     localparam [7:0] CH_LOGO_1 = 8'hC1;
     localparam [7:0] CH_LOGO_2 = 8'hC2;
     localparam [7:0] CH_LOGO_3 = 8'hC3;
+    localparam [7:0] CH_LOGO_4 = 8'hC4;
+    localparam [7:0] CH_LOGO_5 = 8'hC5;
     localparam [5:0] SOG_COL = 6'd28;
     localparam [5:0] AB_COL  = 6'd34;
     localparam [4:0] NT_R0 = 5'd9, NT_R1 = 5'd23;

@@ -194,6 +194,7 @@ src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
 tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
 tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
+tools/logo_shape.py                   simbolo de Analogizer, comun a los dos generadores
 tools/fonts/                          Space Grotesk (licencia OFL)
 dist/                                 JSON e imagenes del core
 sim/ui/run_ui.sh                      prueba de la interfaz y los timings

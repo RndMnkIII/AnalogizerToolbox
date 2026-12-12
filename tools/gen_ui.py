@@ -18,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+import logo_shape
 from font8 import glyph as font_glyph
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -293,11 +294,9 @@ def build_tab_icons():
 
 
 def build_logo_title():
-    # marca: la "A" triangular subrayada del logotipo de Analogizer
-    c = Canvas(2, 2)
-    c.poly([(7.5, 0.5), (15.8, 11.5), (10.5, 11.5), (7.5, 6.8), (4.5, 11.5), (0.2, 11.5)])
-    c.poly([(8, 8.8), (10, 11.5), (6, 11.5)], layer=1)
-    c.rect(0.2, 13, 15.8, 15)
+    # marca: el simbolo de Analogizer en 24x16, con el corte ensanchado
+    c = Canvas(3, 2)
+    c.poly(logo_shape.points(0, 0, 24, widen=0.03))
     add("LOGO", c.tiles())
     # rotulo ANALOGIZER a 16 px de alto con la tipografia del cartel
     text = "ANALOGIZER"
@@ -408,7 +407,7 @@ SLOT_COLS = (25, 28, 31, 34)                  # casillas P1..P4 de la asignacion
 
 def header(s, page):
     s.block(1, 1, "LOGO", "LOGO")
-    s.block(1, 4, "TITLE", "TXT")
+    s.block(1, 5, "TITLE", "TXT")
     s.text(1, 27, "CONFIGURATOR", "AMB")
     s.text(2, 24, "ANALOGUE POCKET", "GREY")
     for n, (label, col, icon, icol) in enumerate(TABS):

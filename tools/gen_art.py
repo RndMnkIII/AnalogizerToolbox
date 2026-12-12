@@ -18,6 +18,8 @@ import cairocffi as cairo
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import logo_shape
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = os.path.join(ROOT, "tools", "fonts", "SpaceGrotesk-Bold.ttf")
 W, H = 521, 165
@@ -116,13 +118,9 @@ class Art:
         return np.clip(self.a + 0.5, 0, 255).astype(np.uint8)
 
 
-def logo(art, x, y, s, value, hole):
-    """La 'A' triangular con su barra, en un cuadrado de lado s."""
-    u = s / 16.0
-    P = lambda *q: [(x + px * u, y + py * u) for px, py in q]
-    art.poly(P((8, 0.6), (15.6, 12.4), (0.4, 12.4)), value)
-    art.poly(P((8, 6.2), (11.2, 11.0), (4.8, 11.0)), hole)
-    art.poly(P((0.4, 13.6), (15.6, 13.6), (15.6, 15.8), (0.4, 15.8)), value)
+def logo(art, x, y, w, value, widen=0.0):
+    """El simbolo de Analogizer con ancho w (alto w * logo_shape.ASPECT)."""
+    art.poly(logo_shape.points(x, y, w, widen), value)
 
 
 def crt(art, x, y, c):
@@ -169,11 +167,11 @@ def gamepad(art, x, y, c):
 
 def platform_art(c=MONO):
     art = Art(W, H, c["BG"])
-    logo(art, 12, 36, 62, c["LOGO"], c["BG"])
-    art.text(86, 16, "FOR ANALOGUE POCKET", 13, c["CYAN"], track=1.6)
-    end = art.text(84, 38, "ANALOGIZER", 48, c["WHITE"])
-    art.text(86, 82, "CONFIGURATOR", 23, c["AMBER"], width=end - 88)
-    art.rrect(86, 108, 236, 2, 1, c["DIM"])
+    logo(art, 10, 47, 84, c["LOGO"])
+    art.text(106, 16, "FOR ANALOGUE POCKET", 13, c["CYAN"], track=1.6)
+    end = art.text(104, 40, "ANALOGIZER", 44, c["WHITE"])
+    art.text(106, 81, "CONFIGURATOR", 23, c["AMBER"], width=end - 108)
+    art.rrect(106, 108, end - 108, 2, 1, c["DIM"])
     chips(art, 14, 123, c, CHIPS)
     crt(art, 377, 16, c)
 
@@ -192,7 +190,7 @@ def platform_art(c=MONO):
 def icon_art():
     # 36x36 en blanco y negro puros
     art = Art(36, 36)
-    logo(art, 2, 2, 32, 255, 0)
+    logo(art, 1, 8, 34, 255, widen=0.025)
     return np.where(art.image()[..., 0] >= 128, 255, 0).astype(np.uint8)
 
 
@@ -243,12 +241,12 @@ def splash_art():
         art.text(round((w - width) / 2), y, s, size, value, track=track)
 
     centered(12, "FOR ANALOGUE POCKET", 11, c["CYAN"], 2.0)
-    tw = sum(font(38).getlength(ch) for ch in "ANALOGIZER")
-    x = round((w - (46 + 10 + tw)) / 2)
-    logo(art, x, 32, 46, c["LOGO"], c["BG"])
-    art.text(x + 56, 33, "ANALOGIZER", 38, c["WHITE"])
-    art.text(x + 57, 65, "CONFIGURATOR", 17, c["AMBER"], width=tw - 2)
-    art.rrect(x + 57, 84, tw - 2, 2, 1, c["DIM"])
+    tw = sum(font(36).getlength(ch) for ch in "ANALOGIZER")
+    x = round((w - (70 + 8 + tw)) / 2)
+    logo(art, x, 35, 70, c["LOGO"])
+    art.text(x + 78, 34, "ANALOGIZER", 36, c["WHITE"])
+    art.text(x + 79, 65, "CONFIGURATOR", 17, c["AMBER"], width=tw - 2)
+    art.rrect(x + 79, 84, tw - 2, 2, 1, c["DIM"])
     crt(art, 96, 93, c)
 
     def cable(cr):
