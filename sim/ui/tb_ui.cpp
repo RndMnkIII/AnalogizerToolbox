@@ -1,0 +1,278 @@
+// Banco de la interfaz: recorre todas las pantallas como lo haria el usuario,
+// comprueba el estado y mide los timings de cada modo de video.
+#include <cstdio>
+#include <cstdlib>
+#include <cstdint>
+#include <string>
+#include <vector>
+#include "Vtb_ui.h"
+#include "verilated.h"
+
+static Vtb_ui* t;
+static std::string outdir;
+static long long cyc = 0;
+static int fails = 0, checks = 0;
+static int save_seen = 0, save_wait = -1;
+static int mon_vs = 0, mon_de = 0, mon_lines = 0, mon_frames = 0, mon_bad = 0;
+
+#define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO: " __VA_ARGS__); printf("  (linea %d)\n", __LINE__); } } while (0)
+
+static void tick() {
+    t->clk = 0; t->eval(); t->clk = 1; t->eval(); cyc++;
+    // cada cuadro que ve la Pocket (de VS a VS) debe traer exactamente 240 lineas,
+    // tambien justo al cambiar de modo de video
+    if (mon_de && !t->de) mon_lines++;
+    mon_de = t->de;
+    if (t->vs && !mon_vs) {
+        if (mon_frames > 0 && mon_lines != 240) { mon_bad++; printf("  cuadro con %d lineas\n", mon_lines); }
+        mon_frames++; mon_lines = 0;
+    }
+    mon_vs = t->vs;
+    if (t->save_tgl != save_seen) { save_seen = t->save_tgl; save_wait = 2000; }
+    if (save_wait > 0 && --save_wait == 0) t->done_tgl = !t->done_tgl;
+}
+static void run(long n) { while (n--) tick(); }
+
+enum { UP = 0, DOWN, LEFT, RIGHT, KA, KB, KX, KY, L1, R1, SEL = 14, START = 15 };
+static void press(int k, int with = -1) {
+    if (with >= 0) { t->keys = 1 << with; run(20); }
+    t->keys = (1 << k) | (with >= 0 ? (1 << with) : 0); run(60);
+    t->keys = 0; run(60);
+}
+
+// captura un cuadro de la salida de la Pocket (de = 1)
+static void capture(const char* name) {
+    run(3000);
+    int prev = t->vs; long guard = 0;
+    while (!(t->vs && !prev)) { prev = t->vs; tick(); if (++guard > 3000000) break; }
+    std::vector<uint8_t> img; int lines = 0, px = 0, bad = 0, pde = 0; prev = t->vs; guard = 0;
+    for (;;) {
+        tick();
+        if (t->de) {
+            img.push_back(t->rgb >> 16); img.push_back(t->rgb >> 8); img.push_back(t->rgb);
+            px++;
+        } else if (pde) { if (px != 320) bad++; lines++; px = 0; }
+        pde = t->de;
+        if (t->vs && !prev) break;
+        prev = t->vs;
+        if (++guard > 3000000) break;
+    }
+    CHECK(lines == 240 && bad == 0, "%s: %d lineas, %d de ancho erroneo", name, lines, bad);
+    img.resize(320 * 240 * 3, 0);
+    FILE* f = fopen((outdir + "/ui_" + name + ".ppm").c_str(), "wb");
+    fprintf(f, "P6\n320 240\n255\n");
+    fwrite(img.data(), 1, img.size(), f);
+    fclose(f);
+}
+
+// la captura coincide con splash.hex + splash_pal.hex
+static bool splash_matches(const char* name) {
+    std::vector<unsigned> idx, pal; unsigned v;
+    FILE* f = fopen("core/cfgtool/data/splash.hex", "r");
+    if (!f) return false;
+    while (fscanf(f, "%x", &v) == 1) idx.push_back(v);
+    fclose(f);
+    f = fopen("core/cfgtool/data/splash_pal.hex", "r");
+    if (!f) return false;
+    while (fscanf(f, "%x", &v) == 1) pal.push_back(v);
+    fclose(f);
+    if (idx.size() != 320 * 240 || pal.size() != 32) return false;
+    f = fopen((outdir + "/ui_" + name + ".ppm").c_str(), "rb");
+    char h[32]; int w, ht, mx;
+    if (!f || fscanf(f, "%31s %d %d %d", h, &w, &ht, &mx) != 4) return false;
+    fgetc(f);
+    int bad = 0;
+    for (size_t i = 0; i < idx.size(); i++) {
+        unsigned c = fgetc(f) << 16; c |= fgetc(f) << 8; c |= fgetc(f);
+        if (c != pal[idx[i]]) bad++;
+    }
+    fclose(f);
+    if (bad) printf("  %d pixeles distintos\n", bad);
+    return bad == 0;
+}
+
+//------------------------------------------------------------------ timings
+struct Pulse { long long t; int w; };
+static void measure(const char* name, int mode, int htot, int half_frame, bool ilace, int neq, int nl) {
+    run(1500000);                                 // deja aplicar el modo
+    std::vector<Pulse> p; int prev = t->an_csync; long long t0 = 0;
+    long long vs_t[3] = {0, 0, 0}; int nvs = 0, pvs = t->vs;
+    long act_px = 0; bool armed = false; std::vector<int> widths;
+    long long n = (long long)half_frame * htot / 2 * 3;
+    for (long long i = 0; i < n; i++) {
+        tick();
+        if (prev && !t->an_csync) t0 = cyc;
+        if (!prev && t->an_csync && t0) p.push_back({t0, (int)(cyc - t0)});
+        prev = t->an_csync;
+        if (t->vs && !pvs && nvs < 3) vs_t[nvs++] = cyc;
+        pvs = t->vs;
+        if (t->an_hblank || t->an_vblank) armed = true;      // evita medir una linea empezada
+        if (armed && !t->an_hblank && !t->an_vblank) act_px++;
+        else if (act_px) { widths.push_back((int)act_px); act_px = 0; }
+    }
+    double field = (nvs >= 3) ? (vs_t[2] - vs_t[1]) : 0;
+    double fv = field ? 6e6 / field : 0;
+    if (mode == 0) {
+        printf("  %-10s Fv %.2f Hz (sincronismo compuesto del modulo)\n", name, fv);
+        CHECK(!t->an_cs_ext, "%s: cs_ext activo", name);
+        return;
+    }
+    CHECK(t->an_cs_ext, "%s: cs_ext inactivo", name);
+    // clasifica los pulsos de dos cuadros completos
+    int n14 = 0, n28 = 0, nbroad = 0, other = 0;
+    long long frame = (long long)half_frame * htot / 2;
+    long long start = p.size() > 10 ? p[10].t : 0;
+    std::vector<long long> broad_start;
+    long long last_broad = -100000;
+    for (auto& q : p) {
+        if (q.t < start || q.t >= start + frame) continue;
+        if (q.w == 14) n14++;
+        else if (q.w == 28) n28++;
+        else if (q.w > 100) { nbroad++; if (q.t - last_broad > 5000) broad_start.push_back(q.t); last_broad = q.t; }
+        else other++;
+    }
+    int fields = ilace ? 2 : 1;
+    CHECK(n14 == 2 * neq * fields, "%s: %d pulsos de igualacion (esperados %d)", name, n14, 2 * neq * fields);
+    CHECK(nbroad == neq * fields, "%s: %d pulsos anchos (esperados %d)", name, nbroad, neq * fields);
+    CHECK(other == 0, "%s: %d pulsos de anchura rara", name, other);
+    // periodo de campo en medios renglones
+    double half = htot / 2.0;
+    double field_exp = (double)half_frame / fields * half;
+    double field_meas = 0;
+    {
+        std::vector<long long> bs; long long lb = -100000;
+        for (auto& q : p) if (q.w > 100) { if (q.t - lb > 5000) bs.push_back(q.t); lb = q.t; }
+        if (bs.size() >= 3) field_meas = (bs[2] - bs[0]) / 2.0;
+    }
+    CHECK(field_meas > field_exp - 1.5 && field_meas < field_exp + 1.5,
+          "%s: campo de %.1f ciclos (esperados %.1f)", name, field_meas, field_exp);
+    CHECK(fv > 6e6 / field_exp - 0.05 && fv < 6e6 / field_exp + 0.05, "%s: VS de la Pocket a %.2f Hz", name, fv);
+    int wmin = 100000, wmax = 0;
+    for (int w : widths) { if (w < wmin) wmin = w; if (w > wmax) wmax = w; }
+    int per_field = (int)widths.size() / 3 / fields;
+    printf("  %-10s Fh %.3f kHz  Fv %.2f Hz  linea activa %d px  lineas/campo ~%d  pulsos 28/14/anchos %d/%d/%d\n",
+           name, 6000.0 / htot, 6e6 / field_meas, wmax, per_field, n28, n14, nbroad);
+    CHECK(wmin == wmax, "%s: ancho activo variable %d..%d", name, wmin, wmax);
+    CHECK(per_field >= nl - 1 && per_field <= nl + 1, "%s: %d lineas activas por campo (%d)", name, per_field, nl);
+}
+
+int main(int argc, char** argv) {
+    Verilated::commandArgs(argc, argv);
+    outdir = argv[1];
+    t = new Vtb_ui;
+    // fichero en la SD: N64, habilitado, asignacion P1,P2, video YPbPr
+    uint32_t word = 0x15u | (1u << 5) | (2u << 6) | (2u << 10);
+    t->rst = 1; t->keys = 0; t->done_tgl = 0; t->loaded = 0; t->on_disk = 1; t->file_word = word;
+    t->pk_type = 0x0001;                 // Pocket
+    run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+
+    // bienvenida: la imagen sale tal cual; el boton que la salta no llega al menu
+    CHECK(t->d_splash, "sin pantalla de bienvenida");
+    capture("00_bienvenida");
+    CHECK(splash_matches("00_bienvenida"), "la bienvenida no coincide con la ROM");
+    t->keys = 1 << KA; run(2000);
+    CHECK(t->d_splash, "se quita con el boton aun pulsado");
+    t->keys = 0; run(200);
+    CHECK(!t->d_splash, "no se quita al soltar");
+    CHECK(t->d_cur == 0 && t->d_notice == 0 && t->d_composed == word, "la pulsacion llega al menu: %08x", t->d_composed);
+
+    CHECK(t->d_composed == word, "palabra al cargar %08x", t->d_composed);
+    capture("01_video");
+    press(DOWN); press(DOWN); press(DOWN);
+    CHECK(t->d_cur == 3, "cursor %d", t->d_cur);
+    press(KA);                            // Y/C NTSC: cambia el SOG
+    CHECK(t->d_notice == 4, "aviso SOG %d", t->d_notice);
+    capture("02_aviso_sog");
+    press(DOWN); CHECK(t->d_cur == 3, "el aviso no bloquea");
+    press(KA); CHECK(t->d_notice == 0, "cierra aviso");
+    press(UP); press(KA); press(KA);      // vuelve a YPbPr
+    CHECK(t->d_composed == word, "palabra %08x", t->d_composed);
+
+    press(RIGHT); CHECK(t->d_page == 1, "pagina SNAC");
+    for (int i = 0; i < 13; i++) press(DOWN);
+    capture("03_snac");
+    press(KA);                            // PlayStation digital
+    CHECK(t->d_notice == 1 && t->snac_sel == 0x11, "aviso SNAC %d %02x", t->d_notice, t->snac_sel);
+    capture("04_aviso_snac");
+    press(KA);
+    for (int i = 0; i < 3; i++) press(DOWN);
+    press(KA); press(KA);                 // N64 otra vez
+    CHECK(t->snac_sel == 0x15, "snac %02x", t->snac_sel);
+
+    press(RIGHT); press(DOWN); press(DOWN); capture("05_map");
+    press(RIGHT); capture("06_region");
+    press(RIGHT); press(DOWN); capture("07_general");
+    press(START); run(5000);
+    CHECK(t->d_msg == 5 || t->d_msg == 1, "guardado msg %d", t->d_msg);
+
+    press(RIGHT); CHECK(t->d_page == 5, "pagina PADS");
+    capture("08_pads");
+    press(KA); CHECK(t->d_notice == 2 && !t->pad_on, "aviso antes de probar");
+    capture("09_aviso_pads");
+    press(KB); CHECK(t->d_notice == 0 && !t->pad_on, "cancelar");
+    press(KA); press(KA); CHECK(t->pad_on, "prueba en marcha");
+    t->port_present = 0x7;
+    t->port_btn = (uint64_t)0x0211 | ((uint64_t)0x8024 << 16) | ((uint64_t)0x1500 << 32);
+    t->sticks = (uint64_t)0xEC3C | ((uint64_t)0x50B0 << 16);
+    t->pk_btn = (uint64_t)0x0040 << 32; t->pk_type = 0x0201;
+    capture("10_pads_en_marcha");
+    press(RIGHT); CHECK(t->d_page == 5 && t->pad_on, "sin SELECT no se sale");
+    press(RIGHT, SEL); CHECK(t->d_notice == 3 && t->pad_on, "aviso al salir %d", t->d_notice);
+    capture("11_aviso_salir");
+    press(KA); CHECK(!t->pad_on && t->d_page == 6, "sale a CRT");
+
+    capture("12_crt");
+    press(DOWN); press(KA);               // RGsB: cambia SOG (fichero YPbPr ya lo tiene ON)
+    CHECK(t->vt_on && t->vt_video == 1 && t->d_counting, "prueba RGsB");
+    press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
+    press(KA);                            // scandoubler 0 %: dos avisos a la vez
+    CHECK(t->d_armed == 7 && t->vt_video == 1, "31 kHz pide otra A (%d)", t->d_armed);
+    capture("13_crt_aviso_31k");
+    press(UP); press(UP); press(UP); press(UP); press(UP); press(UP);
+    press(KA); CHECK(!t->d_counting, "confirmado");
+    press(KX); CHECK(t->d_tmode == 1 && t->d_counting, "NTSC 240p");
+    capture("14_crt_contando");
+    press(KA); CHECK(!t->d_counting, "confirmado NTSC");
+    // X lleva el cursor al modo que sale, asi A confirma aunque estuviera en otro
+    press(DOWN); press(DOWN); press(KX);
+    CHECK(t->d_cur == t->vt_video, "cursor %d, modo %d", t->d_cur, t->vt_video);
+    press(KA); CHECK(!t->d_counting && t->d_tmode == 2, "confirma 480i");
+    press(KX); press(KX); press(KX); press(KX); press(KA);      // vuelta a NTSC 240p
+    CHECK(!t->d_counting && t->d_tmode == 1, "NTSC otra vez (%d)", t->d_tmode);
+    run(600000);
+    // sin confirmar vuelve atras
+    press(KX); CHECK(t->d_tmode == 2, "480i");
+    run(600000 * 11); CHECK(t->d_tmode == 1 && !t->d_counting, "revierte a %d", t->d_tmode);
+
+    press(KB); CHECK(t->d_pat, "cartas");
+    capture("15_barras");
+    press(RIGHT); capture("16_grises");
+    press(RIGHT); capture("17_rejilla");
+    press(RIGHT); capture("18_rampas");
+    press(LEFT); press(LEFT); press(LEFT);
+
+    printf("Timings:\n");
+    // X recorre 240p NTSC -> 480i -> 288p -> 576i -> menu
+    measure("NTSC 240p", 1, 381, 524, false, 6, 240);
+    press(KX); press(KA); measure("NTSC 480i", 2, 381, 1050, true, 6, 240);
+    press(KX); press(KA); measure("PAL 288p", 3, 384, 624, false, 5, 288);
+    capture("19_pal288");
+    press(KX); press(KA); measure("PAL 576i", 4, 384, 1250, true, 5, 288);
+    press(KY); capture("20_pal576_rejilla_sin_rotulo"); press(KY);
+    press(KX); press(KA); measure("CORE 240p", 0, 382, 524, false, 0, 240);
+    press(KB); CHECK(!t->d_pat, "salir de cartas");
+    press(RIGHT); CHECK(t->d_page == 0 && !t->vt_on && t->d_tmode == 0, "salida restaurada");
+
+    CHECK(mon_bad == 0, "%d cuadros mal formados hacia la Pocket", mon_bad);
+    printf("%d cuadros vigilados hacia la Pocket\n", mon_frames);
+    // sin tocar nada, la bienvenida se quita sola a los 150 cuadros
+    t->rst = 1; run(50); t->rst = 0;
+    long long t0 = cyc;
+    while (t->d_splash && cyc - t0 < 30000000) tick();
+    double secs = (cyc - t0) / 6e6;
+    printf("Bienvenida: %.2f s\n", secs);
+    CHECK(secs > 2.4 && secs < 2.6, "la bienvenida dura %.2f s", secs);
+    printf("%d comprobaciones, %d fallos\n", checks, fails);
+    delete t;
+    return fails ? 1 : 0;
+}

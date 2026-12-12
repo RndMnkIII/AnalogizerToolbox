@@ -1,0 +1,18 @@
+{
+    "data": {
+        "magic": "APF_VER_1",
+        "data_slots": [
+            {
+                "name": "Analogizer",
+                "id": 10,
+                "required": false,
+                "parameters": "0x1000000",
+                "filename": "analogizer.bin",
+                "extensions": ["bin"],
+                "size_maximum": 64,
+                "address": "0xF7000000",
+                "nonvolatile": false
+            }
+        ]
+    }
+}

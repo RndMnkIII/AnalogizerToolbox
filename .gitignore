@@ -1,0 +1,17 @@
+# Quartus
+src/fpga/db/
+src/fpga/incremental_db/
+src/fpga/output_files/
+src/fpga/simulation/
+src/fpga/greybox_tmp/
+src/fpga/build_id.mif
+src/fpga/apf/build_id.mif
+*.qws
+*.rpt
+*.bak
+# empaquetado y simulacion
+release/
+*.zip
+sim/out/
+obj_dir/
+__pycache__/

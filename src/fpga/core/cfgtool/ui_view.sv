@@ -1,0 +1,584 @@
+//------------------------------------------------------------------------------
+// ui_view.sv - Dibujo de la interfaz sobre la Text RAM (dominio clk_vid)
+//
+// Recorre sin parar las 40x30 celdas: lee la pantalla fija de la ROM (generada
+// por tools/gen_ui.py) y le superpone lo que depende del estado. Un refresco
+// completo son 1200 ciclos (0,2 ms), no hace falta redibujar solo lo que cambia.
+//
+// Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..11 avisos.
+//------------------------------------------------------------------------------
+`default_nettype none
+`timescale 1ns/1ps
+
+module ui_view
+#(
+    parameter PAGES_FILE = "pages.hex"
+)(
+    input  wire        clk,
+
+    // estado (menu_ctrl)
+    input  wire        inited,
+    input  wire [2:0]  page,
+    input  wire [4:0]  cur,
+    input  wire        ena,
+    input  wire [4:0]  snac,
+    input  wire [3:0]  assign_sel,
+    input  wire [3:0]  assign_eff,
+    input  wire [3:0]  video,
+    input  wire        screen_on,
+    input  wire        osd,
+    input  wire [2:0]  region,
+    input  wire [31:0] composed,
+    input  wire [3:0]  msg,
+    input  wire [2:0]  err_code,
+    input  wire        pad_on,
+    input  wire        vt_on,
+    input  wire [3:0]  vt_video,
+    input  wire [2:0]  tmode,
+    input  wire        pat_on,
+    input  wire        counting,
+    input  wire [3:0]  sec_left,
+    input  wire [3:0]  armed,
+    input  wire        arm_sog,
+    input  wire        arm_31k,
+    input  wire        out_on,
+    input  wire [3:0]  out_video,
+    input  wire [2:0]  notice,
+    input  wire        sog_note,
+
+    // mandos (ya en clk)
+    input  wire [63:0] port_btn,      // puertos 1..4 del adaptador SNAC
+    input  wire [3:0]  port_present,  // solo N64
+    input  wire [63:0] pk_btn,        // cont1..cont4 de la Pocket / Dock
+    input  wire [15:0] pk_type,       // campo 'type' de cada cont
+    input  wire [63:0] sticks,        // 4 x {y, x} con signo, arriba = positivo
+    input  wire [7:0]  kbd_code,
+
+    // escritura de la Text RAM
+    output reg         wr_en,
+    output reg  [10:0] wr_addr,
+    output reg  [15:0] wr_data
+);
+    import ui_pkg::*;
+
+    localparam [2:0] PG_VIDEO = 3'd0, PG_SNAC = 3'd1, PG_ASSIGN = 3'd2,
+                     PG_REGION = 3'd3, PG_GENERAL = 3'd4, PG_PAD = 3'd5,
+                     PG_VTEST = 3'd6;
+    localparam [3:0] ROM_MSG = 4'd7;
+    localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
+                     NT_SOG = 3'd4;
+    localparam [3:0] NONE = 4'hF;
+    localparam [4:0] STATUS_ROW = 5'd28;
+
+    //---------------------------------------------------------------- tablas
+    // {valido, indice en la lista SNAC}
+    function automatic [5:0] snac_index(input [4:0] code);
+        case (code)
+            5'h00: snac_index = {1'b1, 5'd0};   5'h01: snac_index = {1'b1, 5'd1};
+            5'h02: snac_index = {1'b1, 5'd2};   5'h03: snac_index = {1'b1, 5'd3};
+            5'h04: snac_index = {1'b1, 5'd4};   5'h05: snac_index = {1'b1, 5'd5};
+            5'h06: snac_index = {1'b1, 5'd6};   5'h09: snac_index = {1'b1, 5'd7};
+            5'h0B: snac_index = {1'b1, 5'd8};   5'h0C: snac_index = {1'b1, 5'd9};
+            5'h0D: snac_index = {1'b1, 5'd10};  5'h0E: snac_index = {1'b1, 5'd11};
+            5'h0F: snac_index = {1'b1, 5'd12};  5'h11: snac_index = {1'b1, 5'd13};
+            5'h13: snac_index = {1'b1, 5'd14};  5'h14: snac_index = {1'b1, 5'd15};
+            5'h15: snac_index = {1'b1, 5'd16};  default: snac_index = 6'd0;
+        endcase
+    endfunction
+
+    // interruptor A/B del adaptador: 0 da igual, 1 A, 2 B, 3 sin documentar
+    function automatic [1:0] ab_of(input [4:0] code);
+        case (code)
+            5'h00:        ab_of = 2'd0;
+            5'h11, 5'h13: ab_of = 2'd2;
+            5'h14:        ab_of = 2'd3;
+            default:      ab_of = 2'd1;
+        endcase
+    endfunction
+
+    // puertos de mando de cada tipo de adaptador
+    function automatic [2:0] nports(input [4:0] code);
+        case (code)
+            5'h01, 5'h02, 5'h03, 5'h09, 5'h0B, 5'h0E, 5'h11, 5'h13: nports = 3'd2;
+            5'h04, 5'h05, 5'h0C, 5'h0D:                             nports = 3'd1;
+            5'h06, 5'h15:                                           nports = 3'd4;
+            default:                                                nports = 3'd0;
+        endcase
+    endfunction
+
+    // de donde recibe cada jugador: {es_SNAC, indice de puerto}
+    function automatic [2:0] route(input [1:0] pl, input [3:0] asg, input [2:0] np);
+        begin
+            route = {1'b0, pl};
+            if (np != 3'd0) begin
+                case (asg)
+                    4'd0: if (pl == 2'd0) route = {1'b1, 2'd0};
+                    4'd1: if (pl == 2'd1) route = {1'b1, 2'd0};
+                    4'd2: if (!pl[1])     route = {1'b1, pl};
+                    4'd3: if (!pl[1])     route = {1'b1, pl ^ 2'd1};
+                    4'd4: if (pl[1])      route = {1'b1, pl & 2'd1};
+                    4'd5:                 route = {1'b1, pl};
+                    default: ;
+                endcase
+            end
+        end
+    endfunction
+
+    // "+000" .. "-128"
+    function automatic [31:0] sdec(input [7:0] v);
+        reg [7:0] m, r, t;
+        begin
+            m = v[7] ? (~v + 8'd1) : v;
+            r = (m >= 8'd100) ? m - 8'd100 : m;
+            t = (r >= 8'd90) ? 8'd9 : (r >= 8'd80) ? 8'd8 : (r >= 8'd70) ? 8'd7 :
+                (r >= 8'd60) ? 8'd6 : (r >= 8'd50) ? 8'd5 : (r >= 8'd40) ? 8'd4 :
+                (r >= 8'd30) ? 8'd3 : (r >= 8'd20) ? 8'd2 : (r >= 8'd10) ? 8'd1 : 8'd0;
+            sdec[31:24] = v[7] ? "-" : "+";
+            sdec[23:16] = (m >= 8'd100) ? "1" : "0";
+            sdec[15:8]  = 8'h30 + t;
+            sdec[7:0]   = 8'h30 + (r - t * 8'd10);
+        end
+    endfunction
+
+    function automatic [7:0] hexc(input [3:0] n);
+        hexc = (n < 4'd10) ? (8'h30 + {4'd0, n}) : (8'h37 + {4'd0, n});
+    endfunction
+
+    // textos variables: 38 caracteres, el indice 0 es el de la izquierda
+    localparam [8*38-1:0] T_ARM31  = "31 kHz! PRESS A AGAIN IF SUPPORTED    ";
+    localparam [8*38-1:0] T_ARMON  = "SET THE SOG SWITCH ON, THEN A AGAIN   ";
+    localparam [8*38-1:0] T_ARMOFF = "SET THE SOG SWITCH OFF, THEN A AGAIN  ";
+    localparam [8*38-1:0] T_ARMB   = "SET SOG OFF. 31 kHz OK? A AGAIN       ";
+    localparam [8*38-1:0] T_COUNT  = "A: KEEP IT - REVERTS IN    s          ";
+    localparam [8*38-1:0] T_KEPT   = "KEPT WHILE YOU STAY IN THIS TAB       ";
+    localparam [8*38-1:0] T_BOOT   = "OUTPUT AS WHEN THE CORE STARTED       ";
+    localparam [8*38-1:0] T_OFF    = "ANALOGIZER OFF: A TURNS IT ON         ";
+    localparam [8*38-1:0] T_VOFF   = "OFF (Analogizer disabled)             ";
+    localparam [8*38-1:0] T_SOGNOW = "SOG SWITCH NOW                        ";
+    localparam [8*38-1:0] T_PKEEP  = "A: KEEP (REVERTS IN   s)   B: BACK    ";
+    localparam [8*38-1:0] T_PHELP  = "L/R PATTERN  X TIMING  Y HIDE  B BACK ";
+    localparam [8*38-1:0] T_LEAVE  = "SELECT + LEFT/RIGHT: leave the test   ";
+    localparam [8*38-1:0] T_TESTPK = "A: TEST THE POCKET / DOCK PADS        ";
+    localparam [8*38-1:0] T_TESTSN = "A: TEST (UNPLUG SNAC PADS FIRST)      ";
+    localparam [8*38-1:0] T_PLUG   = "NOW PLUG THE CONTROLLER INTO SNAC     ";
+    localparam [8*38-1:0] T_PRESS  = "PRESS BUTTONS ON THE POCKET / DOCK    ";
+    localparam [8*38-1:0] T_NOPAD  = "THIS ADAPTER TYPE HAS NO GAME PADS    ";
+    localparam [8*38-1:0] T_PS2    = "PS/2 KEY CODE:      (plug pad + kbd)  ";
+    localparam [8*38-1:0] T_PS2O   = "PS/2 KEY CODE:      (no game pads)    ";
+    localparam [8*38-1:0] T_DOCS   = "(JVS: see the adapter documentation)  ";
+
+    localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
+                          TM2 = "NTSC 480i 59.99Hz", TM3 = "PAL  288p 50.08Hz",
+                          TM4 = "PAL  576i 50.00Hz";
+
+    function automatic [7:0] txt(input [8*38-1:0] s, input [5:0] i);    // i = 0..37
+        txt = s[8*(6'd37 - i) +: 8];
+    endfunction
+
+    wire [8*17-1:0] tm_name = (tmode == 3'd1) ? TM1 : (tmode == 3'd2) ? TM2 :
+                              (tmode == 3'd3) ? TM3 : (tmode == 3'd4) ? TM4 : TM0;
+    function automatic [7:0] tmc(input [8*17-1:0] s, input [5:0] i);    // i = 0..16
+        tmc = s[8*(6'd16 - i) +: 8];
+    endfunction
+
+    // etiqueta SOG de 5 celdas: {paleta, caracter}
+    function automatic [11:0] sog_chip(input [2:0] i, input on);
+        case (i)
+            3'd0:    sog_chip = {on ? PL_AMB : PL_CHIPC, CH_CAP_L};
+            3'd1:    sog_chip = {on ? PL_SEL : PL_CHIPD, on ? 8'h20 : 8'h4F};  // " " / O
+            3'd2:    sog_chip = {on ? PL_SEL : PL_CHIPD, on ? 8'h4F : 8'h46};  // O / F
+            3'd3:    sog_chip = {on ? PL_SEL : PL_CHIPD, on ? 8'h4E : 8'h46};  // N / F
+            default: sog_chip = {on ? PL_AMB : PL_CHIPC, CH_CAP_R};
+        endcase
+    endfunction
+
+    // interruptor A/B de 4 celdas: "A [palanca] B"
+    function automatic [11:0] ab_graphic(input [1:0] i, input [1:0] ab);
+        if (ab == 2'd1 || ab == 2'd2) begin
+            case (i)
+                2'd0:    ab_graphic = {(ab == 2'd1) ? PL_AMB : PL_LINE, 8'h41};     // A
+                2'd1:    ab_graphic = {PL_GREY, (ab == 2'd1) ? CH_SW_L1 : CH_SW_L0};
+                2'd2:    ab_graphic = {PL_GREY, (ab == 2'd2) ? CH_SW_R1 : CH_SW_R0};
+                default: ab_graphic = {(ab == 2'd2) ? PL_AMB : PL_LINE, 8'h42};     // B
+            endcase
+        end else begin
+            ab_graphic = {PL_GREY, (i == 2'd1 || i == 2'd2) ? ((ab == 2'd3) ? 8'h3F : 8'h2D) : 8'h20};
+        end
+    endfunction
+
+    //----------------------------------------------------------- etapa 0: ROM
+    (* romstyle = "M10K" *) reg [15:0] pages [0:12*2048-1];
+    initial $readmemh(PAGES_FILE, pages);
+
+    reg [5:0]  col = 6'd0;
+    reg [4:0]  row = 5'd0;
+    reg [10:0] cell_i = 11'd0;
+
+    wire [5:0] sn_now = snac_index(snac);
+    wire       in_box = (notice != NT_NONE) && (row >= NT_R0) && (row <= NT_R1) &&
+                        (col >= NT_C0) && (col <= NT_C1);
+
+    // textos que se copian de otra pantalla (mando, modo de video, mensajes)
+    reg        copy;
+    reg [3:0]  cp_page;
+    reg [4:0]  cp_row;
+    reg [5:0]  cp_col;
+    always @(*) begin
+        copy = 1'b0; cp_page = 4'd0; cp_row = row; cp_col = col;
+        if (pat_on) begin
+            if (row == 5'd27 && col >= 6'd2 && col <= 6'd20) begin
+                copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+                cp_row = item_row(PG_VIDEO, {1'b0, out_video}); cp_col = col + 6'd3;
+            end
+        end else if (in_box) begin
+            copy = 1'b1; cp_page = 4'd7 + {1'b0, notice};
+            if ((notice == NT_SNAC || notice == NT_PAD) && row == 5'd12 &&
+                col >= 6'd8 && col <= 6'd34) begin
+                cp_page = {1'b0, PG_SNAC};
+                cp_row  = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
+            end
+        end else if (row == STATUS_ROW) begin
+            if (col >= 6'd1 && col <= 6'd28) begin
+                copy = 1'b1; cp_page = ROM_MSG; cp_row = {1'b0, msg}; cp_col = col - 6'd1;
+            end
+        end else if (page == PG_PAD && row == 5'd8 && col >= 6'd8 && col <= 6'd32) begin
+            copy = 1'b1; cp_page = {1'b0, PG_SNAC};
+            cp_row = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
+        end else if (page == PG_VTEST && row == 5'd20 && out_on &&
+                     col >= 6'd11 && col <= 6'd33) begin
+            copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+            cp_row = item_row(PG_VIDEO, {1'b0, out_video}); cp_col = col - 6'd6;
+        end
+    end
+    wire [10:0] cp_cell  = ({6'd0, cp_row} << 5) + ({6'd0, cp_row} << 3) + {5'd0, cp_col};
+    wire [14:0] rom_addr = copy ? {cp_page, cp_cell} : {1'b0, page, cell_i};
+
+    reg [15:0] q;
+    reg [5:0]  col_q;
+    reg [4:0]  row_q;
+    reg [10:0] cell_q;
+    reg [2:0]  page_q;
+    reg        box_q;
+    reg        valid_q = 1'b0;
+
+    always @(posedge clk) begin
+        q       <= pages[rom_addr];
+        col_q   <= col;
+        row_q   <= row;
+        cell_q  <= cell_i;
+        page_q  <= page;
+        box_q   <= in_box;
+        valid_q <= 1'b1;
+
+        if (col == 6'd39) begin
+            col <= 6'd0;
+            row <= (row == 5'd29) ? 5'd0 : row + 5'd1;
+        end else begin
+            col <= col + 6'd1;
+        end
+        cell_i <= (col == 6'd39 && row == 5'd29) ? 11'd0 : cell_i + 11'd1;
+    end
+
+    //------------------------------------------------------- listas y cursor
+    wire [5:0]  it      = row_item(page_q, row_q);
+    wire        is_item = it[5];
+    wire [4:0]  item    = it[4:0];
+    wire [11:0] bars    = bar_cols(page_q);
+    wire [5:0]  bar0    = bars[11:6];
+    wire [5:0]  bar1    = bars[5:0];
+    wire        on_cur  = is_item && inited && (item == cur);
+
+    reg [4:0] sel_idx;
+    reg       sel_ok;
+    always @(*) begin
+        case (page_q)
+            PG_VIDEO, PG_VTEST: begin sel_idx = {1'b0, video};      sel_ok = (video <= 4'd9); end
+            PG_SNAC:            begin sel_idx = sn_now[4:0];        sel_ok = sn_now[5]; end
+            PG_ASSIGN:          begin sel_idx = {1'b0, assign_sel}; sel_ok = (assign_sel <= 4'd5); end
+            PG_REGION:          begin sel_idx = {2'd0, region};     sel_ok = (region <= 3'd5); end
+            default:            begin sel_idx = 5'd0;               sel_ok = 1'b0; end
+        endcase
+    end
+    wire is_sel = sel_ok && (item == sel_idx);
+
+    wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : osd;
+
+    //------------------------------------------------------ tarjetas de mandos
+    wire       card_area = (page_q == PG_PAD) && (row_q >= 5'd9) && (row_q <= 5'd24) &&
+                           (col_q >= 6'd2) && (col_q <= 6'd37);
+    wire       crow = (row_q >= 5'd17);
+    wire       ccol = (col_q >= 6'd20);
+    wire [4:0] rr5  = row_q - (crow ? 5'd17 : 5'd9);
+    wire [5:0] cc6  = col_q - (ccol ? 6'd20 : 6'd2);
+    wire [2:0] rr   = rr5[2:0];
+    wire [4:0] cc   = cc6[4:0];
+    wire [1:0] pl   = {crow, ccol};
+
+    wire [2:0] np      = nports(snac);
+    wire [2:0] rt      = route(pl, assign_eff, np);
+    wire       is_snac = rt[2];
+    wire [1:0] port    = rt[1:0];
+    wire [3:0] ptype   = pk_type[{pl, 2'd0} +: 4];
+    wire       active  = is_snac ? ({1'b0, port} < np)
+                                 : (ptype >= 4'd1 && ptype <= 4'd3);
+    wire [15:0] btn = (!pad_on || !active) ? 16'd0 :
+                      is_snac ? port_btn[{port, 4'd0} +: 16] : pk_btn[{pl, 4'd0} +: 16];
+    wire [4:0] pc = pad_cell(rr, cc);
+
+    reg [47:0] src;                  // 6 caracteres: origen del jugador
+    always @(*) begin
+        if (is_snac) src = {"SNAC ", 8'h31 + {6'd0, port}};
+        else case (ptype)
+            4'd1:       src = "POCKET";
+            4'd2, 4'd3: src = {"DOCK ", 8'h31 + {6'd0, pl}};
+            4'd4:       src = "KEYB  ";
+            4'd5:       src = "MOUSE ";
+            default:    src = "------";
+        endcase
+    end
+
+    wire [4:0] ti_card = cc - 5'd2;                       // titulo: cols 2..12
+    wire       psx_an  = (snac == 5'h13);
+    wire       st_on   = pad_on && is_snac && active &&
+                         (psx_an || (snac == 5'h15 && port_present[port]));
+    wire       st_l    = (rr == 3'd6);
+    wire       st_r    = (rr == 3'd1) && psx_an;
+    wire [15:0] st_v   = sticks[{st_r ? (port | 2'd2) : port, 4'd0} +: 16];
+    wire [31:0] st_x   = sdec(st_v[7:0]);
+    wire [31:0] st_y   = sdec(st_v[15:8]);
+
+    //------------------------------------------------- linea de estado: bytes
+    wire [5:0] hx = col_q - 6'd31;                        // 0..7
+    reg  [3:0] nib;
+    always @(*) begin
+        case (hx[2:0])
+            3'd0:    nib = composed[7:4];
+            3'd1:    nib = composed[3:0];
+            3'd2:    nib = composed[15:12];
+            3'd3:    nib = composed[11:8];
+            3'd4:    nib = composed[23:20];
+            3'd5:    nib = composed[19:16];
+            3'd6:    nib = composed[31:28];
+            default: nib = composed[27:24];
+        endcase
+    end
+
+    //---------------------------------------------------------------- mezcla
+    wire [7:0] sec_t = (sec_left >= 4'd10) ? "1" : " ";
+    wire [7:0] sec_u = 8'h30 + {4'd0, (sec_left >= 4'd10) ? sec_left - 4'd10 : sec_left};
+    wire       out_sog = out_on && (out_video == 4'd1 || out_video == 4'd2);
+    wire       sog_file = (video == 4'd1) || (video == 4'd2);
+
+    reg [7:0] ch;
+    reg [3:0] pal;
+    reg [5:0] ti;          // indice dentro de la cadena que se este escribiendo
+    reg [11:0] pc12;
+    always @(*) begin
+        ch   = q[7:0];
+        pal  = q[11:8];
+        ti   = 6'd0;
+        pc12 = 12'd0;
+
+        if (pat_on) begin
+            //-------------------------------- rotulo sobre las cartas (27 y 28)
+            ch = " "; pal = PL_TXT;
+            if (row_q == 5'd27) begin
+                if (col_q >= 6'd2 && col_q <= 6'd20) begin ch = q[7:0]; pal = PL_AMB; end
+                if (col_q >= 6'd22 && col_q <= 6'd38) begin
+                    ti = col_q - 6'd22; ch = tmc(tm_name, ti);
+                end
+            end
+            if (row_q == 5'd28 && col_q >= 6'd1 && col_q <= 6'd38) begin
+                ti = col_q - 6'd1;
+                ch = counting ? txt(T_PKEEP, ti) : txt(T_PHELP, ti);
+                if (counting && col_q == 6'd21) ch = sec_t;
+                if (counting && col_q == 6'd22) ch = sec_u;
+            end
+
+        end else if (box_q) begin
+            //-------------------------------- campos variables de los avisos
+            if ((notice == NT_SNAC || notice == NT_PAD)) begin
+                if (row_q == 5'd12 && col_q >= 6'd8 && col_q <= 6'd34) pal = PL_CYAN;
+                if (row_q == 5'd16 && col_q >= 6'd29 && col_q <= 6'd32) begin
+                    ti = col_q - 6'd29;
+                    {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
+                end
+                if (row_q == 5'd17 && ab_of(snac) == 2'd3 && col_q >= 6'd6 && col_q <= 6'd33) begin
+                    ti = col_q - 6'd6; ch = txt(T_DOCS, ti); pal = PL_GREY;
+                end
+            end
+            if (notice == NT_SOG && row_q == 5'd17 && col_q >= 6'd16 && col_q <= 6'd20) begin
+                ti = col_q - 6'd16;
+                {pal, ch} = sog_chip(ti[2:0], sog_note);
+            end
+
+        end else begin
+            //-------------------------------- cursor de las listas
+            if (on_cur && page_q != PG_PAD) begin
+                if (col_q == bar0)      begin ch = CH_CAP_L; pal = PL_AMB; end
+                else if (col_q == bar1) begin ch = CH_CAP_R; pal = PL_AMB; end
+                else if (col_q > bar0 && col_q < bar1) pal = PL_SEL;
+            end
+            //-------------------------------- opcion marcada
+            if (is_item && col_q == 6'd3 && page_q != PG_GENERAL) begin
+                ch  = is_sel ? CH_RADIO_ON : CH_RADIO_OFF;
+                pal = on_cur ? PL_SEL : is_sel ? PL_AMB : PL_GREY;
+            end
+
+            case (page_q)
+                PG_VIDEO: if (row_q == 5'd22) begin
+                    if (col_q >= 6'd18 && col_q <= 6'd22) begin
+                        ti = col_q - 6'd18; {pal, ch} = sog_chip(ti[2:0], sog_file);
+                    end
+                    if (col_q >= 6'd29 && col_q <= 6'd32) begin
+                        ti = col_q - 6'd29; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
+                    end
+                end
+
+                PG_GENERAL: begin
+                    if (is_item && (col_q == 6'd4 || col_q == 6'd5)) begin
+                        if (col_q == 6'd4) ch = general_on ? CH_TOG_ON_0 : CH_TOG_OFF_0;
+                        else               ch = general_on ? CH_TOG_ON_1 : CH_TOG_OFF_1;
+                        pal = on_cur ? PL_SEL : general_on ? PL_AMB : PL_GREY;
+                    end
+                    if (row_q == 5'd20 && col_q >= 6'd10 && col_q <= 6'd14) begin
+                        ti = col_q - 6'd10; {pal, ch} = sog_chip(ti[2:0], sog_file);
+                    end
+                    if (row_q == 5'd22 && col_q >= 6'd10 && col_q <= 6'd13) begin
+                        ti = col_q - 6'd10; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
+                    end
+                end
+
+                PG_PAD: begin
+                    if (card_area) begin
+                        if (pc[4])
+                            pal = btn[pc[3:0]] ? PL_AMB : active ? PL_GREY : PL_LINE;
+                        if (rr == 3'd4 && cc == 5'd3)          // centro de la cruceta
+                            pal = active ? PL_GREY : PL_LINE;
+                        if (rr == 3'd0 && cc >= 5'd2 && cc <= 5'd12) begin
+                            pal = active ? PL_AMB : PL_GREY;
+                            case (ti_card)
+                                5'd1:    ch = "P";
+                                5'd2:    ch = 8'h31 + {6'd0, pl};
+                                5'd4:    ch = src[47:40];
+                                5'd5:    ch = src[39:32];
+                                5'd6:    ch = src[31:24];
+                                5'd7:    ch = src[23:16];
+                                5'd8:    ch = src[15:8];
+                                5'd9:    ch = src[7:0];
+                                default: ch = " ";
+                            endcase
+                        end
+                        if (st_on && (st_l || st_r) && cc >= 5'd5 && cc <= 5'd13) begin
+                            pal = PL_CYAN;
+                            case (cc)
+                                5'd5:    ch = st_x[31:24];
+                                5'd6:    ch = st_x[23:16];
+                                5'd7:    ch = st_x[15:8];
+                                5'd8:    ch = st_x[7:0];
+                                5'd9:    ch = ",";
+                                5'd10:   ch = st_y[31:24];
+                                5'd11:   ch = st_y[23:16];
+                                5'd12:   ch = st_y[15:8];
+                                default: ch = st_y[7:0];
+                            endcase
+                        end
+                    end
+                    if (row_q == 5'd26 && col_q >= 6'd2) begin
+                        ti = col_q - 6'd2;
+                        if (!pad_on) begin
+                            ch  = (snac == 5'd0) ? txt(T_TESTPK, ti) : txt(T_TESTSN, ti);
+                            pal = PL_AMB;
+                        end else if (snac == 5'h15) begin           // puertos N64
+                            ch = " "; pal = PL_CYAN;
+                            case (ti)
+                                6'd0: ch = "P"; 6'd1: ch = "O"; 6'd2: ch = "R";
+                                6'd3: ch = "T"; 6'd4: ch = "S";
+                                6'd7:  ch = "1";  6'd13: ch = "2";
+                                6'd19: ch = "3";  6'd25: ch = "4";
+                                6'd9, 6'd10:  begin ch = port_present[0] ? ((ti == 6'd9)  ? "O" : "K") : "-"; pal = port_present[0] ? PL_CYAN : PL_LINE; end
+                                6'd15, 6'd16: begin ch = port_present[1] ? ((ti == 6'd15) ? "O" : "K") : "-"; pal = port_present[1] ? PL_CYAN : PL_LINE; end
+                                6'd21, 6'd22: begin ch = port_present[2] ? ((ti == 6'd21) ? "O" : "K") : "-"; pal = port_present[2] ? PL_CYAN : PL_LINE; end
+                                6'd27, 6'd28: begin ch = port_present[3] ? ((ti == 6'd27) ? "O" : "K") : "-"; pal = port_present[3] ? PL_CYAN : PL_LINE; end
+                                default: ;
+                            endcase
+                        end else if (snac >= 5'h0C && snac <= 5'h0F) begin  // con teclado PS/2
+                            ch = (snac == 5'h0F) ? txt(T_PS2O, ti) : txt(T_PS2, ti); pal = PL_CYAN;
+                            if (ti == 6'd15) ch = hexc(kbd_code[7:4]);
+                            if (ti == 6'd16) ch = hexc(kbd_code[3:0]);
+                        end else begin
+                            ch  = (snac == 5'd0) ? txt(T_PRESS, ti) :
+                                  (np == 3'd0)   ? txt(T_NOPAD, ti) : txt(T_PLUG, ti);
+                            pal = PL_CYAN;
+                        end
+                    end
+                    if (row_q == 5'd27 && pad_on) begin
+                        ch = " "; pal = PL_AMB;
+                        if (col_q >= 6'd2) begin ti = col_q - 6'd2; ch = txt(T_LEAVE, ti); end
+                    end
+                end
+
+                PG_VTEST: begin
+                    if (is_item && col_q == 6'd26 && vt_on && item == {1'b0, vt_video}) begin
+                        ch = CH_TRI_R; pal = on_cur ? PL_SEL : PL_CYAN;
+                    end
+                    if (row_q == 5'd19 && col_q >= 6'd14 && col_q <= 6'd30) begin
+                        ti = col_q - 6'd14; ch = tmc(tm_name, ti); pal = PL_TXT;
+                    end
+                    if (row_q == 5'd20 && !out_on && col_q >= 6'd11 && col_q <= 6'd36) begin
+                        ti = col_q - 6'd11; ch = txt(T_VOFF, ti); pal = PL_GREY;
+                    end
+                    if (row_q == 5'd22 && col_q >= 6'd3 && col_q <= 6'd36) begin
+                        ti = col_q - 6'd3;
+                        if (armed != NONE) begin
+                            ch  = !arm_sog ? txt(T_ARM31, ti) :
+                                  arm_31k  ? txt(T_ARMB, ti)  :
+                                  (armed == 4'd1 || armed == 4'd2) ? txt(T_ARMON, ti)
+                                                                   : txt(T_ARMOFF, ti);
+                            pal = PL_RED;
+                        end else if (counting) begin
+                            ch = txt(T_COUNT, ti); pal = PL_AMB;
+                            if (col_q == 6'd27) ch = sec_t;
+                            if (col_q == 6'd28) ch = sec_u;
+                        end
+                        else if (vt_on)  begin ch = txt(T_KEPT, ti); pal = PL_CYAN; end
+                        else if (out_on) begin ch = txt(T_BOOT, ti); pal = PL_GREY; end
+                        else             begin ch = txt(T_OFF,  ti); pal = PL_GREY; end
+                    end
+                    if (row_q == 5'd23 && counting && col_q >= 6'd3 && col_q <= 6'd22) begin
+                        ti  = col_q - 6'd3;
+                        ch  = (ti < {1'b0, sec_left, 1'b0}) ? CH_BAR_ON : CH_BAR_OFF;
+                        pal = (ti < {1'b0, sec_left, 1'b0}) ? PL_AMB : PL_LINE;
+                    end
+                    if (row_q == 5'd24) begin
+                        if (col_q >= 6'd3 && col_q <= 6'd16) begin
+                            ti = col_q - 6'd3; ch = txt(T_SOGNOW, ti); pal = PL_CYAN;
+                        end
+                        if (col_q >= 6'd18 && col_q <= 6'd22) begin
+                            ti = col_q - 6'd18; {pal, ch} = sog_chip(ti[2:0], out_sog);
+                        end
+                    end
+                end
+
+                default: ;
+            endcase
+
+            //-------------------------------- linea de estado
+            if (row_q == STATUS_ROW) begin
+                if ((msg == 4'd6 || msg == 4'd7) && col_q == 6'd10)
+                    ch = 8'h30 + {5'd0, err_code};       // codigo de error de la APF
+                if (inited && col_q >= 6'd31 && col_q <= 6'd38) begin
+                    ch  = hexc(nib);
+                    pal = PL_GREY;
+                end
+            end
+        end
+    end
+
+    always @(posedge clk) begin
+        wr_en   <= valid_q;
+        wr_addr <= cell_q;
+        wr_data <= {4'd0, pal, ch};
+    end
+endmodule
+`default_nettype wire

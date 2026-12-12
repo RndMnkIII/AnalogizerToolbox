@@ -1,0 +1,394 @@
+//------------------------------------------------------------------------------
+// menu_ctrl.sv - Logica del configurador (dominio clk_vid, 6 MHz)
+//
+//  * Mantiene los campos de analogizer.bin y los compone como la herramienta
+//    oficial (AnalogizerConfigurator).
+//  * Navegacion por pestanas, pruebas (PADS y CRT) y avisos modales.
+//  El dibujo de todo ello esta en ui_view.sv.
+//
+//  Formato de analogizer.bin:
+//    [4:0] SNAC  [5] enable  [9:6] asignacion  [13:10] video
+//    [14] apagar pantalla Pocket  [15] OSD en Analogizer  [18:16] region
+//------------------------------------------------------------------------------
+`default_nettype none
+`timescale 1ns/1ps
+
+module menu_ctrl
+#(
+    parameter [23:0] REPEAT_DELAY = 24'd2_400_000,  // 0,4 s
+    parameter [23:0] REPEAT_RATE  = 24'd600_000,    // 0,1 s
+    parameter [23:0] VT_SECOND    = 24'd6_000_000,  // ciclos por segundo
+    parameter [3:0]  VT_SECONDS   = 4'd10           // plazo para confirmar un modo
+)(
+    input  wire        clk,
+    input  wire        rst,
+    input  wire [15:0] keys,          // cont1_key ya sincronizado a clk
+
+    // estado del fichero (cfg_file; 'loaded' y 'done_tgl' se sincronizan aqui)
+    input  wire        loaded,
+    input  wire        on_disk,
+    input  wire [31:0] file_word,
+    output reg         save_tgl,
+    output reg  [31:0] save_word,
+    input  wire        done_tgl,
+    input  wire [1:0]  res_stage,
+    input  wire [2:0]  res_code,
+
+    // estado que dibuja ui_view
+    output reg         inited,
+    output reg  [2:0]  page,
+    output reg  [4:0]  cur,           // opcion resaltada
+    output reg         ena,
+    output reg  [4:0]  snac,
+    output reg  [3:0]  assign_sel,
+    output wire [3:0]  assign_eff,
+    output reg  [3:0]  video,
+    output reg         screen_on,
+    output reg         osd,
+    output reg  [2:0]  region,
+    output wire [31:0] composed,
+    output reg  [3:0]  msg,
+    output reg  [2:0]  err_code,
+
+    // pruebas
+    output reg         pad_on,        // SNAC activo (PADS)
+    output reg         vt_on,         // salida de video gobernada por CRT
+    output reg  [3:0]  vt_video,
+    output reg  [2:0]  tmode,         // temporizacion (ver video_timing.sv)
+    output reg         pat_on,        // cartas a pantalla completa
+    output reg  [2:0]  pat_sel,
+    output reg         overlay_on,
+    output reg         counting,
+    output reg  [3:0]  sec_left,
+    output reg  [3:0]  armed,         // modo pendiente de segunda pulsacion (F = ninguno)
+    output reg         arm_sog,       // ... porque cambia el interruptor SOG
+    output reg         arm_31k,       // ... porque pasa a 31 kHz
+    output wire        out_on,        // hay video saliendo por el Analogizer
+    output wire [3:0]  out_video,     // y este es su modo
+
+    // avisos modales
+    output reg  [2:0]  notice,        // NT_*
+    output reg         sog_note       // posicion que pide el aviso de SOG
+);
+    import ui_pkg::*;
+
+    localparam [2:0] PG_VIDEO = 3'd0, PG_SNAC = 3'd1, PG_ASSIGN = 3'd2,
+                     PG_REGION = 3'd3, PG_GENERAL = 3'd4, PG_PAD = 3'd5,
+                     PG_VTEST = 3'd6;
+
+    localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
+                     NT_STOP = 3'd3, NT_SOG = 3'd4;
+
+    localparam [3:0] MSG_LOADING = 4'd0, MSG_LOADED = 4'd1, MSG_NOFILE = 4'd2,
+                     MSG_MODIFIED = 4'd3, MSG_SAVING = 4'd4, MSG_SAVED = 4'd5,
+                     MSG_ERR_OPEN = 4'd6, MSG_ERR_WRITE = 4'd7, MSG_TIMEOUT = 4'd8,
+                     MSG_SNAC_ON = 4'd9;
+
+    localparam [3:0] NONE = 4'hF;
+
+    //------------------------------------------------------------ sincronizadores
+    reg [1:0] loaded_sync = 2'd0;
+    reg [2:0] done_sync   = 3'd0;
+    always @(posedge clk) begin
+        loaded_sync <= {loaded_sync[0], loaded};
+        done_sync   <= {done_sync[1:0], done_tgl};
+    end
+    wire loaded_s  = loaded_sync[1];
+    wire done_edge = done_sync[2] ^ done_sync[1];
+
+    //------------------------------------------------------------------- estado
+    reg        disk_ok = 1'b0;      // existe el fichero en la SD
+    reg [31:0] disk_word = 32'd0;
+    reg        saving = 1'b0;
+    reg        just_saved = 1'b0;
+    reg [1:0]  err_stage = 2'd0;
+
+    // video con el que arranco el core (lo que sale si no se esta probando nada)
+    reg [3:0]  boot_video = 4'd0;
+    reg        boot_ena = 1'b0;
+
+    // prueba de video: ultimo estado confirmado, al que se vuelve
+    reg        kept_on = 1'b0;
+    reg [3:0]  kept_video = 4'd0;
+    reg [2:0]  kept_tmode = 3'd0;
+    reg [23:0] sec_cnt = 24'd0;
+
+    reg        leave_prev = 1'b0;    // hacia donde se iba al salir de PADS
+
+    initial begin
+        save_tgl = 1'b0; save_word = 32'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
+        pad_on = 1'b0; vt_on = 1'b0; vt_video = 4'd0; tmode = 3'd0;
+        pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
+        sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
+        notice = NT_NONE; sog_note = 1'b0; err_code = 3'd0;
+    end
+
+    // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
+    function sog_of(input [3:0] v);
+        sog_of = (v == 4'd1) || (v == 4'd2);
+    endfunction
+
+    assign out_on    = vt_on || boot_ena;
+    assign out_video = vt_on ? vt_video : boot_video;
+    // ya hay 31 kHz saliendo: cambiar entre modos de 31 kHz no pide confirmacion
+    wire       live31 = out_on && (out_video >= 4'd5);
+    // modo de partida de X si no se estaba probando nada: nunca 31 kHz a ciegas
+    wire [3:0] start_video = (boot_ena || boot_video < 4'd5) ? boot_video : 4'd0;
+
+    // palabra que se grabaria ahora mismo (mismas reglas que la herramienta
+    // oficial: Analogizer desactivado -> 0; SNAC = None -> asignacion 0)
+    assign assign_eff = (snac == 5'd0) ? 4'd0 : assign_sel;
+    assign composed   = ena ? {13'd0, region, osd, ~screen_on, video, assign_eff, 1'b1, snac}
+                            : 32'd0;
+    wire   modified   = !disk_ok || (composed != disk_word);
+
+    //---------------------------------------------------------- tabla de SNAC
+    function [4:0] snac_code(input [4:0] idx);
+        case (idx)
+            5'd0:  snac_code = 5'h00;  5'd1:  snac_code = 5'h01;
+            5'd2:  snac_code = 5'h02;  5'd3:  snac_code = 5'h03;
+            5'd4:  snac_code = 5'h04;  5'd5:  snac_code = 5'h05;
+            5'd6:  snac_code = 5'h06;  5'd7:  snac_code = 5'h09;
+            5'd8:  snac_code = 5'h0B;  5'd9:  snac_code = 5'h0C;
+            5'd10: snac_code = 5'h0D;  5'd11: snac_code = 5'h0E;
+            5'd12: snac_code = 5'h0F;  5'd13: snac_code = 5'h11;
+            5'd14: snac_code = 5'h13;  5'd15: snac_code = 5'h14;
+            5'd16: snac_code = 5'h15;  default: snac_code = 5'h00;
+        endcase
+    endfunction
+
+    //------------------------------------------------------------------ mandos
+    reg [15:0] keys_q = 16'd0;
+    reg [23:0] rep_cnt = 24'd0;
+    reg        rep = 1'b0;
+    always @(posedge clk) begin
+        keys_q <= keys;
+        rep    <= 1'b0;
+        if (keys[1:0] == 2'b00 || keys[1:0] != keys_q[1:0]) rep_cnt <= REPEAT_DELAY;
+        else if (rep_cnt == 24'd0) begin rep_cnt <= REPEAT_RATE; rep <= 1'b1; end
+        else rep_cnt <= rep_cnt - 24'd1;
+    end
+
+    wire [15:0] press   = keys & ~keys_q;
+    wire k_up    = press[0] | (rep & keys[0]);
+    wire k_down  = press[1] | (rep & keys[1]);
+    wire k_prev  = press[2] | press[8] | press[10];   // izquierda, L1, L2
+    wire k_next  = press[3] | press[9] | press[11];   // derecha,   R1, R2
+    wire k_a     = press[4];
+    wire k_b     = press[5];
+    wire k_x     = press[6];
+    wire k_y     = press[7];
+    wire k_start = press[15];
+    wire k_leave = keys[14] && (k_prev || k_next);    // SELECT + izq/der
+
+    wire [4:0] n_last   = last_item(page);
+    wire [4:0] cur_next = k_up   ? ((cur == 5'd0) ? n_last : cur - 5'd1)
+                                 : ((cur >= n_last) ? 5'd0 : cur + 5'd1);
+
+    wire [2:0] page_prev = (page == PG_VIDEO) ? PG_VTEST : page - 3'd1;
+    wire [2:0] page_next = (page == PG_VTEST) ? PG_VIDEO : page + 3'd1;
+
+    // siguiente temporizacion al pulsar X (con 31 kHz no hay entrelazado)
+    wire [3:0] x_video = vt_on ? vt_video : start_video;
+    wire [2:0] t_step  = (tmode == 3'd4) ? 3'd0 : tmode + 3'd1;
+    wire       t_skip  = (x_video >= 4'd5) && ((t_step == 3'd2) || (t_step == 3'd4));
+    wire [2:0] t_new   = !t_skip ? t_step : (t_step == 3'd4) ? 3'd0 : t_step + 3'd1;
+
+    // A en la pestana CRT
+    wire [3:0] sel_v    = cur[3:0];
+    wire       need_31k = (sel_v >= 4'd5) && !live31;
+    wire       need_sog = sog_of(sel_v) != (out_on && sog_of(out_video));
+    wire       ilace_t  = (tmode == 3'd2) || (tmode == 3'd4);
+
+    //------------------------------------------------------------ control
+    always @(posedge clk) begin
+        // plazo de la prueba de video: sin confirmacion se vuelve atras
+        if (counting) begin
+            if (sec_cnt == VT_SECOND - 24'd1) begin
+                sec_cnt  <= 24'd0;
+                sec_left <= sec_left - 4'd1;
+                if (sec_left == 4'd1) begin
+                    counting <= 1'b0;
+                    vt_on    <= kept_on;
+                    vt_video <= kept_video;
+                    tmode    <= kept_tmode;
+                end
+            end else sec_cnt <= sec_cnt + 24'd1;
+        end
+
+        if (rst) begin
+            inited <= 1'b0; page <= PG_VIDEO; saving <= 1'b0; just_saved <= 1'b0;
+            err_stage <= 2'd0; err_code <= 3'd0; disk_ok <= 1'b0;
+            ena <= 1'b1; snac <= 5'd0; assign_sel <= 4'd0; video <= 4'd0;
+            screen_on <= 1'b1; osd <= 1'b0; region <= 3'd0;
+            cur <= 5'd0;
+            boot_video <= 4'd0; boot_ena <= 1'b0;
+            pad_on <= 1'b0; vt_on <= 1'b0; vt_video <= 4'd0; tmode <= 3'd0;
+            pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
+            kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
+            notice <= NT_NONE; sog_note <= 1'b0;
+        end else if (!inited) begin
+            if (loaded_s) begin
+                inited <= 1'b1;
+                if (on_disk) begin
+                    disk_ok    <= 1'b1;
+                    disk_word  <= file_word;
+                    snac       <= file_word[4:0];
+                    ena        <= file_word[5];
+                    assign_sel <= file_word[9:6];
+                    video      <= file_word[13:10];
+                    screen_on  <= ~file_word[14];
+                    osd        <= file_word[15];
+                    region     <= file_word[18:16];
+                    boot_video <= file_word[13:10];
+                    boot_ena   <= file_word[5];
+                end
+            end
+        end else if (notice != NT_NONE) begin
+            //------------------------------------------ aviso: solo A (y B)
+            if (k_a) begin
+                notice <= NT_NONE;
+                if (notice == NT_PAD) pad_on <= 1'b1;
+                if (notice == NT_STOP) begin
+                    pad_on <= 1'b0;
+                    page   <= leave_prev ? page_prev : page_next;
+                    cur    <= 5'd0;
+                end
+            end else if (k_b && (notice == NT_PAD || notice == NT_STOP)) begin
+                notice <= NT_NONE;
+            end
+        end else if (pat_on) begin
+            //------------------------------------------ cartas a pantalla completa
+            if (k_b)    pat_on     <= 1'b0;
+            if (k_prev) pat_sel    <= pat_sel - 3'd1;
+            if (k_next) pat_sel    <= pat_sel + 3'd1;
+            if (k_y)    overlay_on <= ~overlay_on;
+            if (k_a && counting) begin
+                counting <= 1'b0;
+                kept_on <= vt_on; kept_video <= vt_video; kept_tmode <= tmode;
+            end
+            if (k_x) begin
+                if (!vt_on) vt_video <= start_video;
+                vt_on <= 1'b1; tmode <= t_new; cur <= {1'b0, x_video};
+                counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
+            end
+        end else if (pad_on) begin
+            //------------------------------------------ probando mandos: solo salir
+            if (k_leave) begin
+                leave_prev <= k_prev;
+                if (snac != 5'd0) begin
+                    notice <= NT_STOP;             // primero desenchufar
+                end else begin
+                    pad_on <= 1'b0;
+                    page   <= k_prev ? page_prev : page_next;
+                    cur    <= 5'd0;
+                end
+            end
+        end else begin
+            if (k_prev || k_next) begin
+                page  <= k_prev ? page_prev : page_next;
+                cur   <= 5'd0;
+                // al salir de CRT la salida vuelve a la de arranque
+                if (vt_on && boot_ena && (sog_of(vt_video) != sog_of(boot_video))) begin
+                    notice   <= NT_SOG;
+                    sog_note <= sog_of(boot_video);
+                end
+                vt_on <= 1'b0; tmode <= 3'd0; armed <= NONE;
+                kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0;
+            end else if (k_up || k_down) begin
+                cur   <= cur_next;
+                armed <= NONE;
+            end else if (k_a) begin
+                if (page == PG_PAD) begin
+                    if (snac == 5'd0) pad_on <= 1'b1;
+                    else              notice <= NT_PAD;
+                end else if (page == PG_VTEST) begin
+                    if (counting && sel_v == vt_video) begin           // confirmar
+                        counting <= 1'b0;
+                        kept_on <= 1'b1; kept_video <= vt_video; kept_tmode <= tmode;
+                    end else if ((need_31k || need_sog) && armed != sel_v) begin
+                        armed   <= sel_v;                              // otra A
+                        arm_sog <= need_sog;
+                        arm_31k <= need_31k;
+                    end else begin
+                        armed    <= NONE;
+                        vt_on    <= 1'b1;
+                        vt_video <= sel_v;
+                        if (sel_v >= 4'd5 && ilace_t) tmode <= tmode - 3'd1;
+                        counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
+                    end
+                end else begin
+                    case (page)
+                        PG_VIDEO: begin
+                            video <= cur[3:0];
+                            if (sog_of(cur[3:0]) != sog_of(video)) begin
+                                notice   <= NT_SOG;
+                                sog_note <= sog_of(cur[3:0]);
+                            end
+                        end
+                        PG_SNAC: begin
+                            snac <= snac_code(cur);
+                            if (snac_code(cur) != snac && snac_code(cur) != 5'd0)
+                                notice <= NT_SNAC;
+                        end
+                        PG_ASSIGN: assign_sel <= cur[3:0];
+                        PG_REGION: region     <= cur[2:0];
+                        default: begin                                 // PG_GENERAL
+                            if (cur == 5'd0)      ena       <= ~ena;
+                            else if (cur == 5'd1) screen_on <= ~screen_on;
+                            else                  osd       <= ~osd;
+                        end
+                    endcase
+                    just_saved <= 1'b0;
+                    err_stage  <= 2'd0;
+                end
+            end else if (page == PG_VTEST && k_b) begin
+                pat_on <= 1'b1;
+                armed  <= NONE;
+            end else if (page == PG_VTEST && k_x) begin
+                if (!vt_on) vt_video <= start_video;
+                vt_on <= 1'b1; tmode <= t_new; armed <= NONE;
+                cur <= {1'b0, x_video};      // el cursor, en el modo que sale: A lo confirma
+                counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
+            end else if (page == PG_VTEST && k_y) begin
+                video      <= out_video;          // marcar el modo que se ve
+                just_saved <= 1'b0;
+                err_stage  <= 2'd0;
+            end
+
+            if (k_start && !saving) begin
+                save_word  <= composed;
+                save_tgl   <= ~save_tgl;
+                saving     <= 1'b1;
+                just_saved <= 1'b0;
+                err_stage  <= 2'd0;
+            end
+        end
+
+        if (!rst && inited && done_edge && saving) begin
+            saving    <= 1'b0;
+            err_stage <= res_stage;    // estables antes de cambiar done_tgl
+            err_code  <= res_code;
+            if (res_stage == 2'd0) begin
+                disk_ok    <= 1'b1;
+                disk_word  <= save_word;
+                just_saved <= 1'b1;
+            end
+        end
+    end
+
+    //-------------------------------------------------------- linea de estado
+    always @(*) begin
+        if (!inited)                              msg = MSG_LOADING;
+        else if (pad_on && snac != 5'd0)          msg = MSG_SNAC_ON;
+        else if (saving)                          msg = MSG_SAVING;
+        else if (err_stage == 2'd1)               msg = MSG_ERR_OPEN;
+        else if (err_stage == 2'd2)               msg = MSG_ERR_WRITE;
+        else if (err_stage == 2'd3)               msg = MSG_TIMEOUT;
+        else if (!disk_ok)                        msg = MSG_NOFILE;
+        else if (modified)                        msg = MSG_MODIFIED;
+        else if (just_saved)                      msg = MSG_SAVED;
+        else                                      msg = MSG_LOADED;
+    end
+endmodule
+`default_nettype wire
