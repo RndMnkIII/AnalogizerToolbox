@@ -6,7 +6,7 @@
 // * 1.1              Added SOG modes: RGsB, YPbPt
 // * 1.2              Added Mike Simon Y/C module, Scandoubler SVGA Mist module.
 // * 1.3 [11/02/2025] Added Bridge interface to directly access to the Analogizer settings, now returns the settings. Added NES SNAC Zapper support.
-// * 1.4 [20/08/2026] Added PS/2 Keyboard and Mouse support (hook) + NES/SNES/DB15 SNAC game adapter. Needs custom SNAC adapter. Analogizer global enable/disable is read from configuration file.
+// * 1.4 [20/08/2026] Added PS/2 Keyboard and Mouse support + NES/SNES/DB15 SNAC game adapter. Needs custom SNAC adapter. Analogizer global enable/disable is read from configuration file.
 
 // *** Analogizer R.1 adapter ***
 //SNAC mappings:
@@ -134,7 +134,7 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
 
     wire mouse_clk_oe;
     wire mouse_dat_oe;
-    wire mouse_busy;    //=~init_done|runtime  (frozen keyboard and SERLAT game controller interface).
+    wire mouse_busy;    // host is transmitting to the mouse
 
     //calculate step sizes for fract clock enables
     localparam pce_normal_polling_freq    =  40_000; //  40_000 / 5 =   8K samples/sec PCE
@@ -535,11 +535,25 @@ pcengine_game_controller_multitap #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) pcegmutit
 
     //=========================================================================
     // PS/2 Mouse SNAC
-    //   MCLK = CART_PIN31_IN (pin31, inidividual dir)
+    //   MCLK = CART_PIN31_IN (pin31, individual dir)
     //   MDAT = CART_BK0_IN[5] (bank0[5], shared dir)
+    // Only active with the K&M SNAC types (0xC..0xF).  mouse_busy freezes the
+    // keyboard and the SERLAT controller while the host drives bank0.
     //=========================================================================
-//    ps2_mouse #(
-//        .rst        (i_rst | ~ps2_group),   // solo activo en configs K&M (0xC..0xF)
-//        .ps2_clk_oe (mouse_clk_oe),         // -> CART_PIN31_DIR (ver edit 3)
-//        .ps2_dat_oe (mouse_dat_oe),         // -> CART_BK0_DIR   (ver edit 3)
+    ps2_mouse #(.CLK_HZ(MASTER_CLK_FREQ)) ps2_mouse_snac (
+        .clk         (i_clk),
+        .rst         (i_rst | ~ps2_group),
+        .ps2_clk_i   (CART_PIN31_IN),
+        .ps2_dat_i   (CART_BK0_IN[5]),
+        .ps2_clk_oe  (mouse_clk_oe),     // -> CART_PIN31_DIR
+        .ps2_dat_oe  (mouse_dat_oe),     // -> CART_BK0_DIR
+        .tx_busy     (mouse_busy),
+        .init_done   (o_mouse_ready),
+        .has_wheel   (),
+        .mouse_valid (o_mouse_valid),
+        .btn         (o_mouse_btn),
+        .dx          (o_mouse_dx),
+        .dy          (o_mouse_dy),
+        .dz          (o_mouse_dz)
+    );
 endmodule
