@@ -84,9 +84,30 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     output wire signed [8:0] o_mouse_dx,
     output wire signed [8:0] o_mouse_dy,
     output wire signed [4:0] o_mouse_dz,
-    output wire              o_mouse_ready
-    
+    output wire              o_mouse_ready,
+
+    //GunCon (el maestro SIO y los pines se prueban en sim/gun)
+    input  wire              i_gun_ena,
+    input  wire              i_gun_poll_tgl,
+    output wire              o_gun_done_tgl,
+    output wire              o_gun_ok,
+    output wire [7:0]        o_gun_id,
+    output wire              o_gun_port,
+    output wire [15:0]       o_gun_btn,
+    output wire [15:0]       o_gun_x,
+    output wire [15:0]       o_gun_y
 );
+    reg        t_gun_done = 0;
+    reg [15:0] t_gun_x = 16'd200, t_gun_y = 16'd100;
+    // responde a cada peticion como una GunCon en el puerto 1
+    always @(i_gun_poll_tgl) if (i_gun_ena) #2000 t_gun_done = ~t_gun_done;
+    assign o_gun_done_tgl = t_gun_done;
+    assign o_gun_ok = 1'b1;
+    assign o_gun_id = 8'h63;
+    assign o_gun_port = 1'b0;
+    assign o_gun_btn = 16'hFFFF;
+    assign o_gun_x = t_gun_x;
+    assign o_gun_y = t_gun_y;
     reg [15:0] t_p1 = 0, t_p2 = 0, t_p3 = 0, t_p4 = 0;
     reg [31:0] t_j1 = 32'h80808080, t_j2 = 32'h80808080;
     reg        t_ps2_new = 0;

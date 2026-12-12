@@ -7,7 +7,7 @@ paquete SystemVerilog con los codigos y posiciones que usa la logica.
 Salidas (src/fpga/core/cfgtool/):
     data/charrom.hex       256 caracteres 8x8 a 4 bpp
     data/palette.hex       16 paletas x 16 colores RGB666
-    data/pages.hex         12 pantallas de 2048 palabras {0000, pal[3:0], car[7:0]}
+    data/pages.hex         14 pantallas de 2048 palabras {0000, pal[3:0], car[7:0]}
     data/textram_init.hex  pantalla en blanco
     ui_pkg.sv              constantes compartidas con el RTL
 Los colores salen del cartel de Analogizer-FPGA (fondo casi negro, ambar y cian)
@@ -37,6 +37,10 @@ LINE  = (0x44, 0x4B, 0x59)
 CHIP  = (0x2C, 0x33, 0x40)
 RED   = (0xF0, 0x52, 0x48)
 BLUE  = (0x4A, 0x9B, 0xE0)
+# pantalla de la GunCon: fondo claro (la pistola necesita luz; minimo 0x666666)
+PAPER = (0xC8, 0xCC, 0xD4)
+NAVY  = (0x0E, 0x34, 0x80)
+BLOOD = (0x9C, 0x0C, 0x0C)
 
 # nombre, fondo, tinta, acento
 PALETTES = [
@@ -53,9 +57,9 @@ PALETTES = [
     ("CYANF", CYAN,  INK,   INK),     # 10 relleno cian
     ("LOGO",  BG,    BLUE,  WHITE),   # 11
     ("REDF",  RED,   WHITE, WHITE),   # 12 relleno rojo
-    ("T13",   BG,    WHITE, AMBER),
-    ("T14",   BG,    WHITE, AMBER),
-    ("T15",   BG,    WHITE, AMBER),
+    ("PAPER", PAPER, INK,   BLOOD),   # 13 texto de la pantalla de la GunCon
+    ("PAPERB", PAPER, NAVY, BLOOD),   # 14
+    ("PAPERR", PAPER, BLOOD, NAVY),   # 15
 ]
 P = {name: n for n, (name, *_) in enumerate(PALETTES)}
 
@@ -622,7 +626,35 @@ def build_notices():
         (14, "", "This video mode needs the"),
         (15, "", "SOG switch of the adapter:"),
         (19, "", "ON only for RGsB and YPbPr")], [("A", "OK")])
-    return [n_snac, n_pad, n_stop, n_sog]
+    n_gun = notice("G-CON45 LIGHT GUN TEST", [
+        (13, "1", "Set the A/B switch to B"),
+        (15, "2", "Sync cable: link port to gun"),
+        (17, "3", "Plug the gun into SNAC"),
+        (19, "", "Needs a CRT at 15 kHz")], [("A", "start"), ("B", "cancel")])
+    return [n_snac, n_pad, n_stop, n_sog, n_gun]
+
+
+# ------------------------------------------------------------ prueba GunCon
+def build_gun_page():
+    """Parte fija de la pantalla; los valores los escribe gun_test.sv."""
+    s = Screen()
+    for r in range(ROWS):
+        for c in range(COLS):
+            s.text(r, c, " ", "PAPER")
+    s.text(2, 3, "G-CON45 TEST", "PAPERB")
+    for row, col, txt in ((4, 3, "STATUS"), (5, 3, "PORT"), (5, 12, "ID"),
+                          (6, 3, "SYNC"), (6, 24, "VSYNC +"),
+                          (8, 3, "RAW"), (8, 12, "X"), (8, 21, "Y"),
+                          (9, 3, "SCREEN"), (9, 12, "X"), (9, 21, "Y"),
+                          (19, 3, "SAMPLES"), (19, 22, "NO LIGHT"),
+                          (20, 3, "RAW X MIN"), (20, 22, "MAX"),
+                          (21, 3, "RAW Y MIN"), (21, 22, "MAX"),
+                          (22, 3, "CAL  DX"), (22, 22, "DY")):
+        s.text(row, col, txt, "PAPERB")
+    s.text(24, 3, "GUN  TRIGGER mark  A cal  B clear", "PAPER")
+    s.text(25, 3, "PAD  A cal  SELECT reset  B exit", "PAPER")
+    s.text(26, 3, "     UP/DOWN vsync  X 50/60  Y sync", "PAPER")
+    return s
 
 
 # ----------------------------------------------------------------- salidas
@@ -727,7 +759,7 @@ def write_package():
 
 def main():
     build_charset()
-    pages = build_pages() + [build_messages()] + build_notices()
+    pages = build_pages() + [build_messages()] + build_notices() + [build_gun_page()]
     write_charrom()
     write_palette()
     write_pages(pages)

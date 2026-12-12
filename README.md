@@ -74,6 +74,47 @@ el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
 | MCLK / MDAT | pin31 / bank0[5] |
 | Dato del mando (tipos 0x0C a 0x0E) | bank0[4] |
 
+## Probar la pistola G-Con45 (GunCon)
+
+Necesita:
+
+- La pistola en el puerto SNAC con el adaptador PlayStation, A/B en **B**.
+- El cable de sincronismo por el **puerto link**, el mismo montaje que con el core
+  PlayStation de Analogizer (SO en colector abierto; el pull-up lo pone el
+  adaptador).
+- Un **CRT a 15 kHz**. No vale con LCD ni con los modos de 31 kHz.
+
+En la pestaña SNAC elige **PSX**, ve a **PADS**, pulsa **Y** y acepta el aviso con
+**A**. La pantalla pasa a fondo claro (la pistola necesita luz) con el estado, los
+valores crudos de la pistola, la posición calculada en la imagen (320x240), un
+punto de mira rojo, las marcas azules de los disparos y los extremos medidos.
+
+| Control | Acción |
+|---|---|
+| Gatillo | Marcar el disparo (8 marcas) o cerrar la calibración |
+| Botón A de la pistola, o A de la Pocket | Calibrar: dispara al centro de la diana |
+| Botón B de la pistola | Borrar marcas y estadísticas |
+| Arriba/Abajo | Líneas que se adelanta la imagen al VSYNC (0 a 12) |
+| X | NTSC / PAL (fijado si la salida es Y/C) |
+| Y | Sincronismo del puerto link: `HS XNOR VS` o `COMPOSITE` |
+| SELECT | Borrar calibración y marcas |
+| B | Salir (pide desenchufar la pistola) |
+
+La salida de vídeo es la que ya estaba usando el core (o la marcada en VIDEO si
+arrancó sin Analogizer). La calibración no se guarda en ningún fichero.
+
+Cosas a tener en cuenta:
+
+- **NTSC:** cada lectura de la pistola tarda unos 0,47 ms y tiene que caber entre
+  la última línea y el VSYNC. Por eso la imagen se adelanta 9 líneas, como en el
+  core PlayStation. Por debajo de +7 la lectura se solapa con el vertical. En el
+  CRT la imagen sube esas líneas y las de arriba pueden quedar ocultas.
+- El separador de sincronismos y la cuenta de líneas del chip de la pistola no
+  están documentados: el desplazamiento fijo se quita calibrando. En PAL con
+  `COMPOSITE` puede haber 1 línea de diferencia.
+- `HS XNOR VS` es la opción por defecto, la que usa el core PlayStation.
+  `COMPOSITE` está para experimentar.
+
 ## Probar vídeo (CRT)
 
 | Botón | Acción |
@@ -133,7 +174,7 @@ cuatro ceros; con SNAC en `None` la asignación es 0.
   salida analógica está apagada hasta que pruebes un modo en CRT.
 - El menú va a 60 Hz. Si lo guardado es Y/C PAL, el menú sale como PAL60.
 - No apaga la pantalla de la Pocket aunque se marque esa opción.
-- El SNAC solo se activa en la pestaña PADS.
+- El SNAC solo se activa en la pestaña PADS (y en la prueba de la GunCon).
 
 ## Estructura
 
@@ -146,6 +187,8 @@ src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
 src/fpga/core/cfgtool/test_pattern.sv cartas
 src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
+src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
+src/fpga/analogizer/guncon_sio.sv     sondeo de la GunCon (SIO de PSX)
 src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
@@ -156,6 +199,7 @@ dist/                                 JSON e imagenes del core
 sim/ui/run_ui.sh                      prueba de la interfaz y los timings
 sim/run.sh                            simulacion del core completo
 sim/mouse/run.sh                      prueba del raton PS/2 con el modulo SNAC real
+sim/gun/run.sh                        prueba de la GunCon con un modelo de pistola
 ```
 
 Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
@@ -171,6 +215,8 @@ Es la carpeta `src/fpga/analogizer` de `Analogizer_openFPGA-XaindSleena`
 - `ps2_mouse.sv`, nuevo, instanciado en el módulo SNAC: inicializa el ratón,
   detecta la rueda y el enchufado en caliente, y abandona si no hay ratón para no
   dejar ocupado el bank0.
+- `guncon_sio.sv`, nuevo, instanciado en el módulo SNAC: con `i_gun_ena` sustituye
+  al controlador PSX en los mismos pines.
 - Retirados los ficheros que no se usaban (`csync.v`, `sync_fix.v`, `uart_tx.v`,
   `scanlines.v`, `scandoubler.v`, `yc_out.sv`) y el código comentado.
 
@@ -185,11 +231,15 @@ publicar el repositorio.
 Todo en simulación, con Verilator 5:
 
 - **Interfaz y timings** (`sim/ui/run_ui.sh`): 95 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 1221 comprobaciones sin fallos, con el
+- **Core completo** (`sim/run.sh`): 1873 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
   módulo SNAC real y un modelo de ratón (el teclado es un sustituto).
+- **GunCon** (`sim/gun/run.sh`): 104 comprobaciones sin fallos, con la interfaz,
+  el módulo SNAC real y un modelo de pistola que mide el haz a partir del
+  sincronismo del puerto link: el punto de mira cae donde apunta (±1 px). El
+  modelo es una idealización; **falta probar con la pistola de verdad**.
 - **Salida analógica** con el módulo Analogizer real (sin SNAC), leyendo los pines
   con la pantalla del menú: RGBS y RGsB idénticos píxel a píxel; YPbPr y Y/C con
   la luminancia correcta (el color no se ha medido); scandoubler y HQ2x a 31,4 kHz.

@@ -21,6 +21,9 @@ module video_timing (
     input  wire        clk,
     input  wire        reset,
     input  wire [2:0]  mode,
+    // lineas que se adelanta la imagen respecto al sincronismo vertical (0..12);
+    // lo usa la prueba de la GunCon.  Se aplica al empezar un cuadro.
+    input  wire [3:0]  vs_dly,
 
     // interfaz (Pocket / Dock y capa de texto)
     output reg  [8:0]  ui_x,         // 0..319
@@ -35,6 +38,7 @@ module video_timing (
     output reg         vblank,
     output reg         cs_ext,       // 1 = usar 'csync' en vez de HS xnor VS
     output reg         csync,        // activo bajo
+    output reg         vs_line,      // vertical de 3 lineas enteras (para HS xnor VS)
     output reg  [8:0]  ax,           // columna 0..383
     output reg  [8:0]  al,           // linea visible del campo
     output reg  [9:0]  ay,           // linea del cuadro (par/impar en entrelazado)
@@ -44,6 +48,7 @@ module video_timing (
     output reg  [8:0]  x_last
 );
     reg [2:0]  m = 3'd0;
+    reg [3:0]  dly = 4'd0;
     reg [8:0]  hcnt = 9'd328;
     reg [10:0] hl = 11'd0;           // medio renglon dentro del cuadro
     reg [10:0] line_hl_r = 11'd0;    // medio renglon en que empezo la linea
@@ -59,7 +64,8 @@ module video_timing (
                           (m == 3'd4) ? 11'd625 : 11'd524;
     wire [10:0] frame_h = is_ilc ? {field_h[9:0], 1'b0} : field_h;
     wire [10:0] neq     = (m == 3'd0) ? 11'd0 : is_pal ? 11'd5 : 11'd6;
-    wire [10:0] act0    = (m == 3'd0) ? 11'd4 : is_pal ? 11'd48 : 11'd42;
+    wire [10:0] act0    = (m == 3'd0) ? 11'd4 :
+                          (is_pal ? 11'd48 : 11'd42) - {6'd0, dly, 1'b0};
     wire [8:0]  n_lines = is_pal ? 9'd288 : 9'd240;
     wire [8:0]  ui_off  = is_pal ? 9'd24 : 9'd0;
 
@@ -74,11 +80,12 @@ module video_timing (
 
     always @(posedge clk) begin
         if (reset) begin
-            m <= 3'd0; hcnt <= 9'd328; hl <= 11'd0; line_hl_r <= 11'd0;
+            m <= 3'd0; dly <= 4'd0; hcnt <= 9'd328; hl <= 11'd0; line_hl_r <= 11'd0;
         end else begin
             if (lp == 9'd0) line_hl_r <= hl;
             if (frame_end) begin
                 m    <= (mode <= 3'd4) ? mode : 3'd0;
+                dly  <= (vs_dly <= 4'd12) ? vs_dly : 4'd12;
                 hl   <= 11'd0;
                 hcnt <= (mode <= 3'd4) ? next_ss : 9'd328;
             end else begin
@@ -131,6 +138,7 @@ module video_timing (
         vblank  <= !vact;
         cs_ext  <= (m != 3'd0);
         csync   <= ~sync_low;
+        vs_line <= (fhh >= 11'd6) && (fhh < 11'd12);
         ax      <= hcnt;
         al      <= vact ? line : 9'd0;
         ay      <= vact ? (is_ilc ? {line, field} : {1'b0, line}) : 10'd0;

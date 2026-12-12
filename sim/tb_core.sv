@@ -719,6 +719,48 @@ module tb_core;
         check(`PAGE == 0 && dut.analogizer.analogizer_config[13:10] === 4'd0 && !dut.u_ui.u_menu.vt_on,
               "al salir vuelve la salida de arranque");
 
+        //----------------------------------------------------------------- GunCon
+        $display("== 9. GunCon: ordenes al Analogizer y sincronismo por el puerto link");
+        {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 0, 0, 'h11, 0, 0, 0);
+        fexists = 1; fsize = 4;
+        power_cycle; #600_000;
+        press_n(K_R1, 5); #600_000;
+        check(`PAGE == 5 && has(26, "Y: G-CON45 GUN TEST"), "pista de la GunCon en PADS");
+        check(dut.port_tran_so_dir === 1'b0, "el puerto link, libre");
+        press(K_Y); #600_000;
+        check(`NOTICE == 5 && has(11, "G-CON45 LIGHT GUN TEST"), "aviso de la GunCon");
+        press(K_A); #80_000_000;
+        check(dut.u_ui.u_menu.gun_on && has(2, "G-CON45 TEST"), "pantalla de la GunCon");
+        check(dut.analogizer.analogizer_config[5:0] === 6'h31, "SNAC PSX activado");
+        check(dut.analogizer.analogizer_config[13:10] === 4'd0, "mismo video (RGBS)");
+        check(dut.analogizer.snac.i_gun_ena === 1'b1 && dut.analogizer.snac.conf_AB === 1'b1,
+              "modo GunCon en el modulo SNAC, conf. B");
+        check(dut.u_ui.u_timing.m == 1 && last_hs == 262, "NTSC 240p");
+        k = dut.analogizer.snac.t_gun_done; i = 0;
+        repeat (6000) begin                       // 100 ms: unos 6 cuadros
+            #16_667;
+            if (dut.analogizer.snac.t_gun_done !== k[0]) begin k = dut.analogizer.snac.t_gun_done; i = i + 1; end
+        end
+        check(i >= 5 && i <= 7, "un sondeo por cuadro");
+        check(has(4, "STATUS  OK") && has(8, "00200") && has(8, "00100"), "medida en pantalla");
+        // el sincronismo del link: colector abierto, activo a nivel bajo
+        n_line = 0; n_broad = 0; n_odd = 0;
+        for (i = 0; i < 600; i = i + 1) begin
+            @(posedge dut.port_tran_so_dir); k = $time;
+            check(dut.port_tran_so === 1'b0, "al conducir, SO a cero");
+            @(negedge dut.port_tran_so_dir); k = $time - k;
+            if (k > 4_500 && k < 4_900) n_line = n_line + 1;        // HSYNC
+            else if (k > 50_000 && k < 66_000) n_broad = n_broad + 1; // vertical
+            else n_odd = n_odd + 1;
+        end
+        check(n_line > 570 && n_broad >= 4 && n_odd == 0, "HS xnor VS en el puerto link");
+        press(K_B); #600_000;
+        check(`NOTICE == 3, "B pide desenchufar");
+        press(K_A); #80_000_000;
+        check(!dut.u_ui.u_menu.gun_on && `PAGE == 5, "vuelta a PADS");
+        check(dut.analogizer.analogizer_config[4:0] === 5'd0, "SNAC a cero al salir");
+        check(dut.port_tran_so_dir === 1'b0, "el puerto link, libre otra vez");
+
         $display("%0d comprobaciones, %0d fallos", checks, errors);
         $finish;
     end

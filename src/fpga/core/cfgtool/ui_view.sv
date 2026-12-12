@@ -5,7 +5,8 @@
 // por tools/gen_ui.py) y le superpone lo que depende del estado. Un refresco
 // completo son 1200 ciclos (0,2 ms), no hace falta redibujar solo lo que cambia.
 //
-// Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..11 avisos.
+// Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..12 avisos,
+// 13 prueba de la GunCon (sus valores los pone gun_test.sv).
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -45,6 +46,14 @@ module ui_view
     input  wire [3:0]  out_video,
     input  wire [2:0]  notice,
     input  wire        sog_note,
+    input  wire        gun_on,
+    input  wire        gun_31k,       // el modo marcado no vale para la GunCon
+
+    // celdas de la prueba de la GunCon (gun_test.sv)
+    output wire [4:0]  gun_row,
+    output wire [5:0]  gun_col,
+    input  wire        gun_hit,
+    input  wire [11:0] gun_cell,
 
     // mandos (ya en clk)
     input  wire [63:0] port_btn,      // puertos 1..4 del adaptador SNAC
@@ -67,7 +76,8 @@ module ui_view
                      PG_VTEST = 3'd6;
     localparam [3:0] ROM_MSG = 4'd7;
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
-                     NT_SOG = 3'd4;
+                     NT_SOG = 3'd4, NT_GUN = 3'd5;
+    localparam [3:0] ROM_GUN = 4'd13;
     localparam [3:0] NONE = 4'hF;
     localparam [4:0] STATUS_ROW = 5'd28;
 
@@ -161,6 +171,8 @@ module ui_view
     localparam [8*38-1:0] T_LEAVE  = "SELECT + LEFT/RIGHT: leave the test   ";
     localparam [8*38-1:0] T_TESTPK = "A: TEST THE POCKET / DOCK PADS        ";
     localparam [8*38-1:0] T_TESTSN = "A: TEST (UNPLUG SNAC PADS FIRST)      ";
+    localparam [8*38-1:0] T_TESTGC = "A: PAD TEST    Y: G-CON45 GUN TEST    ";
+    localparam [8*38-1:0] T_GUN31K = "31 kHz OUTPUT: PICK A 15 kHz MODE     ";
     localparam [8*38-1:0] T_PLUG   = "NOW PLUG THE CONTROLLER INTO SNAC     ";
     localparam [8*38-1:0] T_PRESS  = "PRESS BUTTONS ON THE POCKET / DOCK    ";
     localparam [8*38-1:0] T_NOPAD  = "THIS ADAPTER TYPE HAS NO GAME PADS    ";
@@ -208,7 +220,7 @@ module ui_view
     endfunction
 
     //----------------------------------------------------------- etapa 0: ROM
-    (* romstyle = "M10K" *) reg [15:0] pages [0:12*2048-1];
+    (* romstyle = "M10K" *) reg [15:0] pages [0:14*2048-1];
     initial $readmemh(PAGES_FILE, pages);
 
     reg [5:0]  col = 6'd0;
@@ -238,6 +250,8 @@ module ui_view
                 cp_page = {1'b0, PG_SNAC};
                 cp_row  = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
             end
+        end else if (gun_on) begin
+            copy = 1'b0;                              // pantalla entera aparte
         end else if (row == STATUS_ROW) begin
             if (col >= 6'd1 && col <= 6'd28) begin
                 copy = 1'b1; cp_page = ROM_MSG; cp_row = {1'b0, msg}; cp_col = col - 6'd1;
@@ -252,7 +266,8 @@ module ui_view
         end
     end
     wire [10:0] cp_cell  = ({6'd0, cp_row} << 5) + ({6'd0, cp_row} << 3) + {5'd0, cp_col};
-    wire [14:0] rom_addr = copy ? {cp_page, cp_cell} : {1'b0, page, cell_i};
+    wire [14:0] rom_addr = copy   ? {cp_page, cp_cell} :
+                           gun_on ? {ROM_GUN, cell_i}  : {1'b0, page, cell_i};
 
     reg [15:0] q;
     reg [5:0]  col_q;
@@ -260,6 +275,7 @@ module ui_view
     reg [10:0] cell_q;
     reg [2:0]  page_q;
     reg        box_q;
+    reg        gun_q;
     reg        valid_q = 1'b0;
 
     always @(posedge clk) begin
@@ -269,6 +285,7 @@ module ui_view
         cell_q  <= cell_i;
         page_q  <= page;
         box_q   <= in_box;
+        gun_q   <= gun_on;
         valid_q <= 1'b1;
 
         if (col == 6'd39) begin
@@ -279,6 +296,9 @@ module ui_view
         end
         cell_i <= (col == 6'd39 && row == 5'd29) ? 11'd0 : cell_i + 11'd1;
     end
+
+    assign gun_row = row_q;
+    assign gun_col = col_q;
 
     //------------------------------------------------------- listas y cursor
     wire [5:0]  it      = row_item(page_q, row_q);
@@ -412,10 +432,16 @@ module ui_view
                     ti = col_q - 6'd6; ch = txt(T_DOCS, ti); pal = PL_GREY;
                 end
             end
+            if (notice == NT_GUN && gun_31k && row_q == 5'd19 && col_q >= 6'd4 && col_q <= 6'd35) begin
+                ti = col_q - 6'd4; ch = txt(T_GUN31K, ti); pal = PL_RED;
+            end
             if (notice == NT_SOG && row_q == 5'd17 && col_q >= 6'd16 && col_q <= 6'd20) begin
                 ti = col_q - 6'd16;
                 {pal, ch} = sog_chip(ti[2:0], sog_note);
             end
+
+        end else if (gun_q) begin
+            if (gun_hit) {pal, ch} = gun_cell;
 
         end else begin
             //-------------------------------- cursor de las listas
@@ -492,7 +518,9 @@ module ui_view
                     if (row_q == 5'd26 && col_q >= 6'd2) begin
                         ti = col_q - 6'd2;
                         if (!pad_on) begin
-                            ch  = (snac == 5'd0) ? txt(T_TESTPK, ti) : txt(T_TESTSN, ti);
+                            ch  = (snac == 5'd0) ? txt(T_TESTPK, ti) :
+                                  (snac == 5'h11 || snac == 5'h13) ? txt(T_TESTGC, ti) :
+                                  txt(T_TESTSN, ti);
                             pal = PL_AMB;
                         end else if (snac == 5'h15) begin           // puertos N64
                             ch = " "; pal = PL_CYAN;

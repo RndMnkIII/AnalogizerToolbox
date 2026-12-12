@@ -12,5 +12,5 @@ verilator --cc --exe --build -j 2 -O3 --x-assign fast --x-initial fast \
     -Wno-fatal -Wno-WIDTH -Wno-CASEINCOMPLETE -Wno-TIMESCALEMOD \
     --top-module tb_ui --Mdir "$OBJ" -o tb_ui \
     $C/ui_pkg.sv "$ROOT/sim/ui/tb_ui.sv" $C/ui_top.sv $C/menu_ctrl.sv $C/ui_view.sv \
-    $C/video_timing.sv $C/text_layer.sv $C/test_pattern.sv $C/splash_layer.sv "$ROOT/sim/ui/tb_ui.cpp" >/dev/null
+    $C/video_timing.sv $C/gun_test.sv $C/text_layer.sv $C/test_pattern.sv $C/splash_layer.sv "$ROOT/sim/ui/tb_ui.cpp" >/dev/null
 "$OBJ/tb_ui" "$ROOT/sim/out"

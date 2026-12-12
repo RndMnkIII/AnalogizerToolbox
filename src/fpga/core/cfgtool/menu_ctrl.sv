@@ -3,7 +3,7 @@
 //
 //  * Mantiene los campos de analogizer.bin y los compone como la herramienta
 //    oficial (AnalogizerConfigurator).
-//  * Navegacion por pestanas, pruebas (PADS y CRT) y avisos modales.
+//  * Navegacion por pestanas, pruebas (PADS, CRT y GunCon) y avisos modales.
 //  El dibujo de todo ello esta en ui_view.sv.
 //
 //  Formato de analogizer.bin:
@@ -68,7 +68,16 @@ module menu_ctrl
 
     // avisos modales
     output reg  [2:0]  notice,        // NT_*
-    output reg         sog_note       // posicion que pide el aviso de SOG
+    output reg         sog_note,      // posicion que pide el aviso de SOG
+
+    // prueba de la GunCon (ver gun_test.sv)
+    output reg         gun_on,
+    output reg         gun_pal,       // temporizacion PAL (NTSC si no)
+    output reg  [3:0]  gun_vs_dly,    // lineas de adelanto de la imagen
+    output reg         gun_comp,      // sincronismo del puerto link: compuesto
+    output reg         gun_arm,       // pulso: armar la calibracion
+    output reg         gun_clr,       // pulso: borrar calibracion y marcas
+    output wire [3:0]  gun_video      // modo de video de la prueba
 );
     import ui_pkg::*;
 
@@ -77,7 +86,11 @@ module menu_ctrl
                      PG_VTEST = 3'd6;
 
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
-                     NT_STOP = 3'd3, NT_SOG = 3'd4;
+                     NT_STOP = 3'd3, NT_SOG = 3'd4, NT_GUN = 3'd5;
+
+    // La GunCon necesita que la imagen empiece antes en NTSC para que quede
+    // tiempo de leerla entre la ultima linea y el sincronismo vertical.
+    localparam [3:0] GUN_DLY_NTSC = 4'd9, GUN_DLY_PAL = 4'd0, GUN_DLY_MAX = 4'd12;
 
     localparam [3:0] MSG_LOADING = 4'd0, MSG_LOADED = 4'd1, MSG_NOFILE = 4'd2,
                      MSG_MODIFIED = 4'd3, MSG_SAVING = 4'd4, MSG_SAVED = 4'd5,
@@ -121,6 +134,8 @@ module menu_ctrl
         pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
         sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
         notice = NT_NONE; sog_note = 1'b0; err_code = 3'd0;
+        gun_on = 1'b0; gun_pal = 1'b0; gun_vs_dly = 4'd0; gun_comp = 1'b0;
+        gun_arm = 1'b0; gun_clr = 1'b0;
     end
 
     // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
@@ -130,6 +145,11 @@ module menu_ctrl
 
     assign out_on    = vt_on || boot_ena;
     assign out_video = vt_on ? vt_video : boot_video;
+    // la GunCon usa lo que ya se ve en la tele; sin Analogizer, el modo marcado
+    assign gun_video = boot_ena ? boot_video : video;
+    wire       gun_31k = (gun_video >= 4'd5);
+    wire       gun_yc  = (gun_video == 4'd3) || (gun_video == 4'd4);  // fija la region
+    wire       psx_type = (snac == 5'h11) || (snac == 5'h13);
     // ya hay 31 kHz saliendo: cambiar entre modos de 31 kHz no pide confirmacion
     wire       live31 = out_on && (out_video >= 4'd5);
     // modo de partida de X si no se estaba probando nada: nunca 31 kHz a ciegas
@@ -178,6 +198,7 @@ module menu_ctrl
     wire k_b     = press[5];
     wire k_x     = press[6];
     wire k_y     = press[7];
+    wire k_sel   = press[14];
     wire k_start = press[15];
     wire k_leave = keys[14] && (k_prev || k_next);    // SELECT + izq/der
 
@@ -202,6 +223,8 @@ module menu_ctrl
 
     //------------------------------------------------------------ control
     always @(posedge clk) begin
+        gun_arm <= 1'b0;
+        gun_clr <= 1'b0;
         // plazo de la prueba de video: sin confirmacion se vuelve atras
         if (counting) begin
             if (sec_cnt == VT_SECOND - 24'd1) begin
@@ -227,6 +250,7 @@ module menu_ctrl
             pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
             kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
             notice <= NT_NONE; sog_note <= 1'b0;
+            gun_on <= 1'b0; gun_pal <= 1'b0; gun_vs_dly <= 4'd0; gun_comp <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
                 inited <= 1'b1;
@@ -249,14 +273,38 @@ module menu_ctrl
             if (k_a) begin
                 notice <= NT_NONE;
                 if (notice == NT_PAD) pad_on <= 1'b1;
-                if (notice == NT_STOP) begin
-                    pad_on <= 1'b0;
-                    page   <= leave_prev ? page_prev : page_next;
-                    cur    <= 5'd0;
+                if (notice == NT_GUN && !gun_31k) begin
+                    gun_on     <= 1'b1;
+                    gun_comp   <= 1'b0;
+                    gun_pal    <= (gun_video == 4'd4);
+                    gun_vs_dly <= (gun_video == 4'd4) ? GUN_DLY_PAL : GUN_DLY_NTSC;
+                    tmode      <= (gun_video == 4'd4) ? 3'd3 : 3'd1;
                 end
-            end else if (k_b && (notice == NT_PAD || notice == NT_STOP)) begin
+                if (notice == NT_STOP) begin
+                    if (gun_on) begin              // de la GunCon se vuelve a PADS
+                        gun_on <= 1'b0; gun_vs_dly <= 4'd0; tmode <= 3'd0;
+                    end else begin
+                        pad_on <= 1'b0;
+                        page   <= leave_prev ? page_prev : page_next;
+                        cur    <= 5'd0;
+                    end
+                end
+            end else if (k_b && (notice == NT_PAD || notice == NT_STOP || notice == NT_GUN)) begin
                 notice <= NT_NONE;
             end
+        end else if (gun_on) begin
+            //------------------------------------------ probando la GunCon
+            if (k_b) notice <= NT_STOP;                    // primero desenchufar
+            if (k_up   && gun_vs_dly != GUN_DLY_MAX) gun_vs_dly <= gun_vs_dly + 4'd1;
+            if (k_down && gun_vs_dly != 4'd0)        gun_vs_dly <= gun_vs_dly - 4'd1;
+            if (k_x && !gun_yc) begin
+                gun_pal    <= ~gun_pal;
+                gun_vs_dly <= gun_pal ? GUN_DLY_NTSC : GUN_DLY_PAL;
+                tmode      <= gun_pal ? 3'd1 : 3'd3;
+            end
+            if (k_y)   gun_comp <= ~gun_comp;
+            if (k_a)   gun_arm  <= 1'b1;
+            if (k_sel) gun_clr  <= 1'b1;
         end else if (pat_on) begin
             //------------------------------------------ cartas a pantalla completa
             if (k_b)    pat_on     <= 1'b0;
@@ -342,6 +390,8 @@ module menu_ctrl
                     just_saved <= 1'b0;
                     err_stage  <= 2'd0;
                 end
+            end else if (page == PG_PAD && k_y && psx_type) begin
+                notice <= NT_GUN;
             end else if (page == PG_VTEST && k_b) begin
                 pat_on <= 1'b1;
                 armed  <= NONE;

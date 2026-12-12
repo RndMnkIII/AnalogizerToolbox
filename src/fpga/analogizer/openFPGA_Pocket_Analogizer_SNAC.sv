@@ -117,8 +117,18 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     output wire signed [8:0] o_mouse_dx,
     output wire signed [8:0] o_mouse_dy,
     output wire signed [4:0] o_mouse_dz,
-    output wire              o_mouse_ready
+    output wire              o_mouse_ready,
 
+    //GunCon (modo de prueba: sustituye al controlador PSX; ver guncon_sio.sv)
+    input  wire              i_gun_ena,          // asincrono
+    input  wire              i_gun_poll_tgl,     // cada cambio pide un sondeo
+    output wire              o_gun_done_tgl,
+    output wire              o_gun_ok,
+    output wire [7:0]        o_gun_id,
+    output wire              o_gun_port,
+    output wire [15:0]       o_gun_btn,
+    output wire [15:0]       o_gun_x,
+    output wire [15:0]       o_gun_y
 );
     //
     logic SNAC_OUT1 ; //cart_tran_bank1[6]                                           D-
@@ -325,10 +335,15 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     wire [31:0] psx_joy1, psx_joy2;
     wire PSX_SNAC_OUT1 ;
     wire PSX_SNAC_OUT2 ;
+    wire pad_sck, pad_cmd, pad_att1, pad_att2;          // mando PSX
+    wire gun_sck, gun_cmd, gun_att1, gun_att2;          // GunCon (modo prueba)
+    reg [1:0] gun_ena_s = 2'b00;
+    always @(posedge i_clk) gun_ena_s <= {gun_ena_s[0], i_gun_ena};
+    wire gun_ena = gun_ena_s[1];
     analogizer_psx #(.MASTER_CLK_FREQ(MASTER_CLK_FREQ)) psx (
         .i_clk(i_clk),
         .i_rst(reset_on_change),
-        .i_ena(psx_ena),
+        .i_ena(psx_ena & ~gun_ena),
         .i_stb(stb_clk),
         .key1(psx_key1),
         .joy1(psx_joy1),
@@ -337,14 +352,28 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
         //PSX RUMBLE INTERFACE
         .i_VIB_SW1(i_VIB_SW1), .i_VIB_DAT1(i_VIB_DAT1), .i_VIB_SW2(i_VIB_SW2), .i_VIB_DAT2(i_VIB_DAT2),
         //PSX EXTERNAL INTERFACE
-        .PSX_CLK(SNAC_IO3_B),
+        .PSX_CLK(pad_sck),
         .PSX_DAT(SNAC_IN4),
-        .PSX_CMD(SNAC_IO6_B),
-        .PSX_ATT1(PSX_SNAC_OUT1),
-        .PSX_ATT2(PSX_SNAC_OUT2),
+        .PSX_CMD(pad_cmd),
+        .PSX_ATT1(pad_att1),
+        .PSX_ATT2(pad_att2),
         .PSX_ACK(SNAC_IO5_B),
         .DBG_TX(DBG_TX)
     );
+
+    //GunCon: mismos pines que el mando PSX (conf. B), un sondeo por cuadro
+    guncon_sio #(.CLK_HZ(MASTER_CLK_FREQ)) gun (
+        .clk(i_clk), .ena(gun_ena & psx_ena), .poll_tgl(i_gun_poll_tgl),
+        .sck(gun_sck), .cmd(gun_cmd), .att1_n(gun_att1), .att2_n(gun_att2),
+        .dat(SNAC_IN4), .ack_n(SNAC_IO5_B),
+        .done_tgl(o_gun_done_tgl), .ok(o_gun_ok), .id(o_gun_id), .port(o_gun_port),
+        .buttons(o_gun_btn), .x(o_gun_x), .y(o_gun_y)
+    );
+
+    assign SNAC_IO3_B    = gun_ena ? gun_sck  : pad_sck;
+    assign SNAC_IO6_B    = gun_ena ? gun_cmd  : pad_cmd;
+    assign PSX_SNAC_OUT1 = gun_ena ? gun_att1 : pad_att1;
+    assign PSX_SNAC_OUT2 = gun_ena ? gun_att2 : pad_att2;
 
     //DB15/NES/SNES game controller
     wire [15:0] sl_p1 ;

@@ -234,8 +234,7 @@ assign port_ir_rx_disable = 1;
 
 assign bridge_endian_little = 0;
 
-assign port_tran_so = 1'bz;
-assign port_tran_so_dir = 1'b0;
+// port_tran_so: sincronismo de la GunCon (ver la seccion Analogizer)
 assign port_tran_si = 1'bz;
 assign port_tran_si_dir = 1'b0;
 assign port_tran_sck = 1'bz;
@@ -498,6 +497,13 @@ wire        pad_on, vt_on;
 wire [4:0]  snac_sel;
 wire [3:0]  asg_sel, vt_video;
 
+// prueba de la GunCon
+wire        gun_on, gun_poll_tgl, gun_csync;
+wire [3:0]  gun_video;
+wire        gun_res_tgl, gun_res_ok, gun_res_port;
+wire [7:0]  gun_res_id;
+wire [15:0] gun_res_btn, gun_res_x, gun_res_y;
+
 wire [23:0] ui_rgb;
 wire        ui_de, ui_hs, ui_vs;
 wire [23:0] an_rgb;
@@ -527,6 +533,17 @@ ui_top u_ui (
     .assign_out   ( asg_sel ),
     .vt_on        ( vt_on ),
     .vt_video     ( vt_video ),
+    .gun_on       ( gun_on ),
+    .gun_video    ( gun_video ),
+    .gun_poll_tgl ( gun_poll_tgl ),
+    .gun_csync    ( gun_csync ),
+    .gun_res_tgl  ( gun_res_tgl ),
+    .gun_res_ok   ( gun_res_ok ),
+    .gun_res_id   ( gun_res_id ),
+    .gun_res_port ( gun_res_port ),
+    .gun_res_btn  ( gun_res_btn ),
+    .gun_res_x    ( gun_res_x ),
+    .gun_res_y    ( gun_res_y ),
     .rgb       ( ui_rgb ),
     .de        ( ui_de ),
     .hs        ( ui_hs ),
@@ -572,16 +589,18 @@ assign video_vs           = apf_vs;
 //   * PADS: ademas el SNAC y la asignacion elegidos. N64 (0x15) NO se le
 //     pasa: sus pines los lleva n64_snac_4p por las entradas i_jb_*.
 //   * CRT: ademas el modo que se esta probando.
+//   * GunCon: SNAC PSX (conf. B) y el modo de video que ya se estaba viendo;
+//     el sincronismo para la pistola sale ademas por el puerto link.
 wire reset48_n;
 synch_3 s04(reset_n, reset48_n, clk_sys48);
 
 // ordenes del menu (clk_vid -> clk_74a): se aceptan cuando llevan quietas 8 ciclos
-wire [14:0] ctl_vid = {pad_on, vt_on, snac_sel, asg_sel, vt_video};
-wire [14:0] ctl_sync;
-synch_3 #(.WIDTH(15)) s09(ctl_vid, ctl_sync, clk_74a);
+wire [19:0] ctl_vid = {gun_on, gun_video, pad_on, vt_on, snac_sel, asg_sel, vt_video};
+wire [19:0] ctl_sync;
+synch_3 #(.WIDTH(20)) s09(ctl_vid, ctl_sync, clk_74a);
 
-reg [14:0] ctl_q = 15'd0;
-reg [14:0] ctl = 15'd0;
+reg [19:0] ctl_q = 20'd0;
+reg [19:0] ctl = 20'd0;
 reg [2:0]  ctl_cnt = 3'd0;
 always @(posedge clk_74a) begin
     ctl_q <= ctl_sync;
@@ -590,6 +609,8 @@ always @(posedge clk_74a) begin
     else                      ctl <= ctl_q;
 end
 
+wire       t_gun  = ctl[19];
+wire [3:0] t_gvid = ctl[18:15];
 wire       t_pad  = ctl[14];
 wire       t_vt   = ctl[13];
 wire [4:0] t_snac = ctl[12:8];
@@ -597,10 +618,11 @@ wire [3:0] t_asg  = ctl[7:4];
 wire [3:0] t_vid  = ctl[3:0];
 
 wire       t_n64   = t_pad && (t_snac == 5'h15);
-wire       t_ena   = t_vt | (t_pad && (t_snac != 5'd0)) | cfg_boot_word[5];
-wire [3:0] t_video = t_vt ? t_vid : cfg_boot_word[5] ? cfg_boot_word[13:10] : 4'd0;
-wire [31:0] an_word = {cfg_boot_word[31:14], t_video, (t_pad ? t_asg : 4'd0), t_ena,
-                       (t_pad && !t_n64) ? t_snac : 5'd0};
+wire       t_ena   = t_gun | t_vt | (t_pad && (t_snac != 5'd0)) | cfg_boot_word[5];
+wire [3:0] t_video = t_gun ? t_gvid : t_vt ? t_vid :
+                     cfg_boot_word[5] ? cfg_boot_word[13:10] : 4'd0;
+wire [4:0] t_type  = t_gun ? 5'h11 : (t_pad && !t_n64) ? t_snac : 5'd0;
+wire [31:0] an_word = {cfg_boot_word[31:14], t_video, (t_pad ? t_asg : 4'd0), t_ena, t_type};
 
 reg        an_cfg_sent = 1'b0;
 reg        an_cfg_wr   = 1'b0;
@@ -716,6 +738,12 @@ localparam [39:0] CHROMA_NTSC = 40'd81994830195;    // 3,579545 MHz
 localparam [39:0] CHROMA_PAL  = 40'd101558653516;   // 4,433619 MHz
 localparam [26:0] COLORBURST  = {7'd50, 10'd171, 10'd158};
 
+// Sincronismo para la GunCon por el puerto link: SO en colector abierto (el
+// adaptador pone la resistencia de pull-up), como en el core PlayStation.
+wire gun_sync_low = gun_on && !gun_csync;
+assign port_tran_so     = gun_sync_low ? 1'b0 : 1'bz;
+assign port_tran_so_dir = gun_sync_low;
+
 openFPGA_Pocket_Analogizer #(
     .MASTER_CLK_FREQ         ( 48_000_000 ),
     .LINE_LENGTH             ( 320 ),
@@ -798,6 +826,15 @@ openFPGA_Pocket_Analogizer #(
     .o_ps2_code        ( ps2_code ),
     .o_mouse_valid     ( mouse_valid ),
     .o_mouse_btn       ( mouse_btn ),
+    .i_gun_ena         ( gun_on ),
+    .i_gun_poll_tgl    ( gun_poll_tgl ),
+    .o_gun_done_tgl    ( gun_res_tgl ),
+    .o_gun_ok          ( gun_res_ok ),
+    .o_gun_id          ( gun_res_id ),
+    .o_gun_port        ( gun_res_port ),
+    .o_gun_btn         ( gun_res_btn ),
+    .o_gun_x           ( gun_res_x ),
+    .o_gun_y           ( gun_res_y ),
     .o_mouse_dx        ( mouse_dx ),
     .o_mouse_dy        ( mouse_dy ),
     .o_mouse_dz        ( mouse_dz ),

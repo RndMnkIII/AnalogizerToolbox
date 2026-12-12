@@ -8,6 +8,7 @@
 //   text_layer   pinta la Text RAM
 //   test_pattern cartas de ajuste
 //   splash_layer pantalla de bienvenida
+//   gun_test     prueba de la GunCon (valores y punto de mira)
 //
 // Hay dos salidas: la de la Pocket/Dock (siempre 320x240) y la analogica, con
 // sus propios borrados y sincronismo compuesto.
@@ -55,6 +56,19 @@ module ui_top #(
     output wire        vt_on,
     output wire [3:0]  vt_video,
 
+    // prueba de la GunCon: ordenes al SIO y resultado (dominio 48 MHz)
+    output wire        gun_on,
+    output wire [3:0]  gun_video,
+    output reg         gun_poll_tgl,  // cambia al acabar la zona de imagen
+    output reg         gun_csync,     // sincronismo para la pistola (activo bajo)
+    input  wire        gun_res_tgl,
+    input  wire        gun_res_ok,
+    input  wire [7:0]  gun_res_id,
+    input  wire        gun_res_port,
+    input  wire [15:0] gun_res_btn,
+    input  wire [15:0] gun_res_x,
+    input  wire [15:0] gun_res_y,
+
     // video de la Pocket, registrado en clk_vid; hs/vs activos en alto (nivel)
     output reg  [23:0] rgb,
     output reg         de,
@@ -76,6 +90,13 @@ module ui_top #(
     wire [4:0]  cur, snac;
     wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, armed, out_video;
     wire [31:0] composed;
+
+    wire        gun_pal, gun_comp, gun_arm, gun_clr, gun_hit, gun_ovl;
+    wire [3:0]  gun_vs_dly;
+    wire [4:0]  gun_row;
+    wire [5:0]  gun_col;
+    wire [11:0] gun_cell;
+    wire [23:0] gun_rgb;
 
     assign snac_sel   = snac;
     assign assign_out = assign_eff;
@@ -118,7 +139,9 @@ module ui_top #(
         .pat_on(pat_on), .pat_sel(pat_sel), .overlay_on(overlay_on),
         .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
-        .notice(notice), .sog_note(sog_note)
+        .notice(notice), .sog_note(sog_note),
+        .gun_on(gun_on), .gun_pal(gun_pal), .gun_vs_dly(gun_vs_dly), .gun_comp(gun_comp),
+        .gun_arm(gun_arm), .gun_clr(gun_clr), .gun_video(gun_video)
     );
 
     wire        wr_en;
@@ -135,6 +158,8 @@ module ui_top #(
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
         .notice(notice), .sog_note(sog_note),
+        .gun_on(gun_on), .gun_31k(gun_video >= 4'd5),
+        .gun_row(gun_row), .gun_col(gun_col), .gun_hit(gun_hit), .gun_cell(gun_cell),
         .port_btn(port_btn), .port_present(port_present),
         .pk_btn(pk_btn), .pk_type(pk_type), .sticks(sticks), .kbd_code(kbd_code), .mouse(mouse),
         .wr_en(wr_en), .wr_addr(wr_addr), .wr_data(wr_data)
@@ -144,10 +169,11 @@ module ui_top #(
     wire [8:0] ui_x, ax, al, x_first, x_last;
     wire [7:0] ui_y;
     wire [9:0] ay;
-    wire       t_de, t_hs, t_vs, t_hb, t_vb, t_cs_ext, t_cs, t_ilace, t_pal;
+    wire       t_de, t_hs, t_vs, t_hb, t_vb, t_cs_ext, t_cs, t_ilace, t_pal, t_vsl;
 
     video_timing u_timing (
-        .clk(clk_vid), .reset(rst), .mode(tmode),
+        .clk(clk_vid), .reset(rst), .mode(tmode), .vs_dly(gun_on ? gun_vs_dly : 4'd0),
+        .vs_line(t_vsl),
         .ui_x(ui_x), .ui_y(ui_y), .ui_de(t_de), .hsync(t_hs), .vs_apf(t_vs_apf),
         .vsync(t_vs), .hblank(t_hb), .vblank(t_vb), .cs_ext(t_cs_ext), .csync(t_cs),
         .ax(ax), .al(al), .ay(ay), .ilace(t_ilace), .pal625(t_pal),
@@ -157,6 +183,7 @@ module ui_top #(
     wire        x_de, x_hs, x_vs;
     wire [17:0] x_rgb;
     wire [7:0]  x_vpos;
+    wire [8:0]  x_hpos;
 
     text_layer #(
         .CHARROM_FILE (CHARROM_FILE),
@@ -168,7 +195,7 @@ module ui_top #(
         .de_in(t_de), .hs_in(t_hs), .vs_in(t_vs_apf),
         .hblank_in(1'b0), .vblank_in(1'b0),
         .wr_clk(clk_vid), .wr_en(wr_en), .wr_addr(wr_addr), .wr_data(wr_data),
-        .hpos_out(), .vpos_out(x_vpos),
+        .hpos_out(x_hpos), .vpos_out(x_vpos),
         .de_out(x_de), .hs_out(x_hs), .vs_out(x_vs),
         .hblank_out(), .vblank_out(),
         .rgb_out(x_rgb)
@@ -176,18 +203,18 @@ module ui_top #(
 
     // las senales analogicas y las coordenadas de las cartas se retrasan lo
     // mismo que la capa de texto (3 ciclos)
-    localparam W = 9 + 9 + 10 + 2 + 9 + 9 + 5;
+    localparam W = 9 + 9 + 10 + 2 + 9 + 9 + 6;
     wire [W-1:0] an_now = {ax, al, ay, t_ilace, t_pal, x_first, x_last,
-                           t_vs, t_hb, t_vb, t_cs_ext, t_cs};
+                           t_vs, t_hb, t_vb, t_cs_ext, t_cs, t_vsl};
     reg  [W-1:0] an_d1, an_d2, an_d3;
     always @(posedge clk_vid) begin
         an_d1 <= an_now; an_d2 <= an_d1; an_d3 <= an_d2;
     end
     wire [8:0] d_ax, d_al, d_x0, d_x1;
     wire [9:0] d_ay;
-    wire       d_ilace, d_pal, d_vs, d_hb, d_vb, d_cs_ext, d_cs;
+    wire       d_ilace, d_pal, d_vs, d_hb, d_vb, d_cs_ext, d_cs, d_vsl;
     assign {d_ax, d_al, d_ay, d_ilace, d_pal, d_x0, d_x1,
-            d_vs, d_hb, d_vb, d_cs_ext, d_cs} = an_d3;
+            d_vs, d_hb, d_vb, d_cs_ext, d_cs, d_vsl} = an_d3;
 
     //------------------------------------------------------------------ mezcla
     wire [23:0] pat_rgb;
@@ -206,7 +233,28 @@ module ui_top #(
                             x_rgb[11:6],  x_rgb[11:10],
                             x_rgb[5:0],   x_rgb[5:4]};
     wire [23:0] pix = (pat_on && !band) ? pat_rgb : !x_de ? 24'd0 :
-                      splash ? splash_rgb : text_rgb;
+                      splash ? splash_rgb :
+                      (gun_ovl && notice == 3'd0) ? gun_rgb : text_rgb;
+
+    //------------------------------------------------------------------ GunCon
+    gun_test u_gun (
+        .clk(clk_vid), .on(gun_on), .pal(gun_pal), .vs_dly(gun_vs_dly),
+        .sync_comp(gun_comp), .arm_req(gun_arm), .clr_req(gun_clr),
+        .res_tgl(gun_res_tgl), .res_ok(gun_res_ok), .res_id(gun_res_id),
+        .res_port(gun_res_port), .res_btn(gun_res_btn), .res_x(gun_res_x),
+        .res_y(gun_res_y),
+        .row(gun_row), .col(gun_col), .t_hit(gun_hit), .t_cell(gun_cell),
+        .hpos(x_hpos), .vpos(x_vpos), .o_hit(gun_ovl), .o_rgb(gun_rgb)
+    );
+
+    // Se lee la pistola al acabar la ultima linea de la interfaz: el haz ya ha
+    // pasado por toda la imagen y todavia no ha llegado el vertical.
+    reg de_q = 1'b0;
+    initial begin gun_poll_tgl = 1'b0; gun_csync = 1'b1; end
+    always @(posedge clk_vid) begin
+        de_q <= t_de;
+        if (gun_on && de_q && !t_de && ui_y == 8'd239) gun_poll_tgl <= ~gun_poll_tgl;
+    end
 
     always @(posedge clk_vid) begin
         rgb       <= x_de ? pix : 24'd0;
@@ -220,6 +268,8 @@ module ui_top #(
         an_vblank <= d_vb;
         an_cs_ext <= d_cs_ext;
         an_csync  <= d_cs;
+        // GunCon: HS xnor VS (como el core PlayStation) o el compuesto de la tele
+        gun_csync <= !gun_on ? 1'b1 : gun_comp ? d_cs : ~(x_hs ^ d_vsl);
     end
 endmodule
 `default_nettype wire
