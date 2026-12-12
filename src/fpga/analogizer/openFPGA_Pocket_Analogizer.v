@@ -1,9 +1,9 @@
 //This module encapsulates all Analogizer adapter signals
 // Original work by @RndMnkIII. With code modules from @MikeSimonson, @Mist-Project, @RandyS, @jotego, Scott Larson,  @tomasz and others.
-// Releases: 
+// Releases:
 // * 1.0 [01/01/2024] Initial RGBS output mode
 // * 1.1              Added SOG modes: RGsB, YPbPt
-// * 1.2              Added Mike Simon Y/C module, Scandoubler SVGA Mist module.     
+// * 1.2              Added Mike Simon Y/C module, Scandoubler SVGA Mist module.
 // * 1.3 [11/02/2025] Added Bridge interface to directly access to the Analogizer settings, now returns the settings. Added NES SNAC Zapper support.
 // * Analogizer Configurator: entradas i_jb_* para gobernar desde fuera los pines
 //   de datos como colector abierto (mandos N64). Con i_jb_ena = 0 todo es igual
@@ -14,36 +14,36 @@
 // * WHEN SOG SWITCH IS IN ON POSITION, OUTPUTS CSYNC ON G CHANNEL
 // # WHEN YPbPr VIDEO OUTPUT IS SELECTED, Y->G, Pr->R, Pb->B
 //Pin mappings:                                               VGA CONNECTOR                                                                                          USB3 TYPE A FEMALE CONNECTOR (SNAC)
-//                        ______________________________________________________________________________________________________________________________________________________________________________________________________                             
+//                        ______________________________________________________________________________________________________________________________________________________________________________________________________
 //                       /                              VS  HS          R#  G*# B#                                                                  1      2       3       4      5       6       7       8       9              \
 //                       |                              |   |           |   |   |                                                                 VBUS   D-      D+      GND     RX-     RX+     GND_D   TX-     TX+             |
 //FUNCTION:              |                              |   |           |   |   |                                                                 +5V    OUT1    OUT2    GND     IO3     IN4     IO5     IO6     IN7             |
 //                       |  A                           |   |           |   |   |                                                                          ^       ^              ^       |       ^       ^       |              |
 //                       |  N             SOG           |   |           |   |   |                                                                          |       |              V       V       V       V       V              |
-//                       |  A           -------         |   |           |   |   |                                                                                                                                                |                              
+//                       |  A           -------         |   |           |   |   |                                                                                                                                                |
 //                       |  O    OFF   |   S   |--GND   |   |         +------------+                                                                                                                                             |
-//                       |  L          |   W   |        |   |   SYNC  |            |                                                                                                                                             |            
+//                       |  L          |   W   |        |   |   SYNC  |            |                                                                                                                                             |
 //  PIN DIR:             |  G          |   I   +--------------------->|            |---------------------------------------------------------------------------------------------------------+                                   |
 //  ^ OUTPUT             |  I          |   T   |        |   |         |  RGB DAC   |                                                                                                         |                                   |
 //  V INPUT              |  Z          |   C   |        |   |         |            |===================================================================++                                    |                                   |
 //                       |  E    ON ===|   H   |--------+   |         +------------+                                                                   ||                                    |                                   |
-//                       |  R           -------         |   |            ||  |   | /BLANK                                                              ||                                    |                                   |         
+//                       |  R           -------         |   |            ||  |   | /BLANK                                                              ||                                    |                                   |
 //                       |                              |   +--------+   ||  |   +------------------------------------------------------------------+  ||                                    |                                   |                                  |
 //                       |  R                           +------+     |   ||  +===============================++                                     |  ||                                    |                                   |
 //                       |  2                                  |     |   ||                                  ||                                     |  ||                                    |                                   |
-//                       |     CONF.B        IO5V       ---    |     |   \\================================  \\================================     |  \\================================   VID               IO3^  IO6^         |  
-//                       |     CONF.A   IN4  ---  IN7   IO3V   VS    HS    R0    R1    R2    R3    R4    R5    G0    G1    G2    G3    G4    G5   /BLK   B0    B1    B2    B3    B4    B5   CLK  OUT1   OUT2  IO5^  IO6V         |  
-//                       |      __3.3V__ |___ | __ |_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____^__GND__    |                                
-//POCKET                 |     /         V    V    V     V     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     V       \   | 
+//                       |     CONF.B        IO5V       ---    |     |   \\================================  \\================================     |  \\================================   VID               IO3^  IO6^         |
+//                       |     CONF.A   IN4  ---  IN7   IO3V   VS    HS    R0    R1    R2    R3    R4    R5    G0    G1    G2    G3    G4    G5   /BLK   B0    B1    B2    B3    B4    B5   CLK  OUT1   OUT2  IO5^  IO6V         |
+//                       |      __3.3V__ |___ | __ |_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____^__GND__    |
+//POCKET                 |     /         V    V    V     V     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     ^     V       \   |
 //CARTRIDGE PIN #:       \____|     1    2    3    4     5     6     7     8     9    10    11    12    13    14    15    16    17    18    19    20    21    22    23    24    25    26    27    28    29    30    31   32  |___/
 //                             \_________|____|____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_____|_______/
-//Pocket Pin Name:                       |    |    |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     | 
-//cart_tran_bank0[7] --------------------+    |    |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     | 
+//Pocket Pin Name:                       |    |    |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
+//cart_tran_bank0[7] --------------------+    |    |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank0[6] -------------------------+    |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank0[5] ------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank0[4] ------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
-//cart_tran_bank3[0] ------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     | 
-//cart_tran_bank3[1] ------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     
+//cart_tran_bank3[0] ------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
+//cart_tran_bank3[1] ------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank3[2] ------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank3[3] ------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank3[4] ------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
@@ -51,14 +51,14 @@
 //cart_tran_bank3[6] ------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank3[7] ------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //------------------                                                                                           |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
-//cart_tran_bank2[0] ------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     
+//cart_tran_bank2[0] ------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[1] ------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[2] ------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[3] ------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[4] ------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[5] ------------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank2[6] ------------------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |     |
-//cart_tran_bank2[7] ------------------------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |                                   
+//cart_tran_bank2[7] ------------------------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |     |     |
 //------------------                                                                                                                                           |     |     |     |     |     |     |     |     |     |
 //cart_tran_bank1[0] ------------------------------------------------------------------------------------------------------------et_sw------------------------------+     |     |     |     |     |     |     |     |     |
 //cart_tran_bank1[1] ------------------------------------------------------------------------------------------------------------------------------------------------+     |     |     |     |     |     |     |     |
@@ -68,7 +68,7 @@
 //cart_tran_bank1[5] ------------------------------------------------------------------------------------------------------------------------------------------------------------------------+     |     |     |     |
 //cart_tran_bank1[6] ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+     |     |     |
 //cart_tran_bank1[7] ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+     |     |
-//cart_tran_pin30    ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+     | 
+//cart_tran_pin30    ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+     |
 //cart_tran_pin31    ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
 `default_nettype none
 `timescale 1ns / 1ps
@@ -136,9 +136,9 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
                                 //VIB_SW[1] Bic Moter   OFF 0:ON  1(Dualshook Only)
 	input [7:0] i_VIB_DAT1,  //  Vibration(Bic Moter)Data   8'H00-8'HFF (Dualshook Only)
     input [1:0] i_VIB_SW2,
-	input [7:0] i_VIB_DAT2, 
-	// 
-	output wire busy, 
+	input [7:0] i_VIB_DAT2,
+	//
+	output wire busy,
 	//Pocket Analogizer IO interface to the cartridge port
 	inout   wire    [7:0]   cart_tran_bank2,
 	output  wire            cart_tran_bank2_dir,
@@ -158,7 +158,7 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
     output wire o_stb,
 	//PS/2 Keyboard SNAC interface decoded
     output wire       o_ps2_code_new,
-    output wire [7:0] o_ps2_code, 
+    output wire [7:0] o_ps2_code,
      //PS/2 Mouse SNAC interface decoded
     output wire              o_mouse_valid,
     output wire [2:0]        o_mouse_btn,
@@ -169,11 +169,10 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 );
 
 	//Configuration file dat
-	//reg [31:0] analogizer_bridge_rd_data;
 	reg  [31:0] analogizer_config = 0;
 	wire [31:0] analogizer_config_s;
 	reg  [31:0] config_mem [16]; //configuration memory
-	
+
 	synch_3 #(.WIDTH(32)) analogizer_sync({i_busyr,analogizer_config[30:0]}, analogizer_config_s, i_clk);
 
 	wire [31:0] memory_out;
@@ -196,11 +195,11 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 			ADDRESS_ANALOGIZER_CONFIG: begin
 				if (bridge_addr[3:0] == 4'h0) begin
 					word_cnt <= 4'h1;
-					analogizer_config <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]}; 
+					analogizer_config <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]};
 				end
 				else begin
 					word_cnt <= word_cnt + 4'h1;
-					config_mem[bridge_addr[3:0]] <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]}; 
+					config_mem[bridge_addr[3:0]] <= bridge_endian_little ? bridge_wr_data  : {bridge_wr_data[7:0],bridge_wr_data[15:8],bridge_wr_data[23:16],bridge_wr_data[31:24]};
 				end
 			end
 			endcase
@@ -223,7 +222,7 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 	analogizer_ena        <= i_ena;
     snac_game_cont_type   <= analogizer_config_s[4:0];
     snac_cont_assignment  <= analogizer_config_s[9:6];
-    analogizer_video_type <= analogizer_config_s[13:10];	
+    analogizer_video_type <= analogizer_config_s[13:10];
 	pocket_blank_screen   <= analogizer_config_s[14];
     analogizer_osd_out2	  <= analogizer_config_s[15];
 	i_busyrr		      <= analogizer_config_s[31];
@@ -255,11 +254,11 @@ assign analogizer_osd_out        = analogizer_osd_out2;
 
 	wire [7:4] CART_BK0_OUT ;
     wire [7:4] CART_BK0_IN ;
-    wire CART_BK0_DIR ; 
+    wire CART_BK0_DIR ;
     wire [7:6] CART_BK1_OUT_P76 ;
     wire CART_PIN30_OUT ;
     wire CART_PIN30_IN ;
-    wire CART_PIN30_DIR ; 
+    wire CART_PIN30_DIR ;
     wire CART_PIN31_OUT ;
     wire CART_PIN31_IN ;
     wire CART_PIN31_DIR ;
@@ -270,23 +269,22 @@ assign analogizer_osd_out        = analogizer_osd_out2;
 		.i_rst(i_rst_apf),
 		.conf_AB(conf_AB),              //0 conf. A(default), 1 conf. B (see graph above)
 		.game_cont_type(snac_game_cont_type), //0-15 Conf. A, 16-31 Conf. B
-		//.game_cont_sample_rate(game_cont_sample_rate), //0 compatibility mode (slowest), 1 normal mode, 2 fast mode, 3 superfast mode
 		.p1_btn_state(p1_btn_state),
 		.p1_joy_state(p1_joy_state),
 		.p2_btn_state(p2_btn_state),
 		.p2_joy_state(p2_joy_state),
 		.p3_btn_state(p3_btn_state),
 		.p4_btn_state(p4_btn_state),
-		.i_VIB_SW1(i_VIB_SW1), .i_VIB_DAT1(i_VIB_DAT1), .i_VIB_SW2(i_VIB_SW2), .i_VIB_DAT2(i_VIB_DAT2), 
-		.busy(),    
-		//SNAC Pocket cartridge port interface (see graph above)   
+		.i_VIB_SW1(i_VIB_SW1), .i_VIB_DAT1(i_VIB_DAT1), .i_VIB_SW2(i_VIB_SW2), .i_VIB_DAT2(i_VIB_DAT2),
+		.busy(),
+		//SNAC Pocket cartridge port interface (see graph above)
 		.CART_BK0_OUT(CART_BK0_OUT),
 		.CART_BK0_IN(CART_BK0_IN),
-		.CART_BK0_DIR(CART_BK0_DIR), 
+		.CART_BK0_DIR(CART_BK0_DIR),
 		.CART_BK1_OUT_P76(CART_BK1_OUT_P76),
 		.CART_PIN30_OUT(CART_PIN30_OUT),
 		.CART_PIN30_IN(CART_PIN30_IN),
-		.CART_PIN30_DIR(CART_PIN30_DIR), 
+		.CART_PIN30_DIR(CART_PIN30_DIR),
 		.CART_PIN31_OUT(CART_PIN31_OUT),
 		.CART_PIN31_IN(CART_PIN31_IN),
 		.CART_PIN31_DIR(CART_PIN31_DIR),
@@ -297,7 +295,7 @@ assign analogizer_osd_out        = analogizer_osd_out2;
 		//PS/2 Keyboard SNAC: scancodes
 		.o_ps2_code_new(o_ps2_code_new),
 		.o_ps2_code(o_ps2_code),
-		
+
 		//PS/2 Mouse SNAC: decoded mouse data
 		.o_mouse_valid(o_mouse_valid),
 		.o_mouse_btn  (o_mouse_btn),
@@ -305,8 +303,7 @@ assign analogizer_osd_out        = analogizer_osd_out2;
 		.o_mouse_dy   (o_mouse_dy),
 		.o_mouse_dz   (o_mouse_dz),
 		.o_mouse_ready(o_mouse_ready)
-	); 
-
+	);
 
 //---------------------------------------------------------------------
 // Fix video
@@ -329,14 +326,12 @@ always @(posedge i_clk) begin
 	if(~old_ce & ce_pix) begin
 		CE <= 1;
 		HS <= hs_fix;
-		// if(~HS & hs_fix) VS <= vs_fix;
 		//FIX ONLY FOR XAIN'D SLEENA
 		VS <= vs_fix;
 
 		CS <= i_csync_ext;
 		{R_fix,G_fix,B_fix} <= {R,G,B};
 		HBL <= Hblank;
-		// if(HBL & ~Hblank) VBL <= Vblank;
 		//FIX ONLY FOR XAIN'D SLEENA
 		VBL <= Vblank;
 	end
@@ -419,7 +414,6 @@ end
 	);
 
 	wire [23:0] yc_o ;
-	//wire yc_hs, yc_vs, 
 	wire yc_cs ;
 
 	yc_out_legacy yc_out
@@ -430,7 +424,7 @@ end
 		.COLORBURST_RANGE(COLORBURST_RANGE),
 		.MULFLAG(CHROMA_MUL),
 		.CHRADD(CHROMA_ADD),
-		.CHRMUL(CHROMA_MUL),	
+		.CHRMUL(CHROMA_MUL),
 		.hsync(HS),
 		.vsync(VS),
 		.csync(ANALOGIZER_CSYNC),
@@ -482,7 +476,6 @@ end
 		DE_SL <= ANALOGIZER_DE;
 	end
 
-
 wire [23:0] vga_data_sl ;
 wire        vga_vs_sl, vga_hs_sl ;
 scanlines_analogizer #(0) VGA_scanlines
@@ -490,7 +483,6 @@ scanlines_analogizer #(0) VGA_scanlines
 	.clk(video_clk),
 
 	.scanlines(SC_fx[1:0]),
-	//.din(de_emu ? {R_SL, G_SL,B_SL} : 24'd0),
 	.din({R_SL, G_SL,B_SL}),
 	.hs_in(Hsync_SL),
 	.vs_in(Vsync_SL),
@@ -503,7 +495,6 @@ scanlines_analogizer #(0) VGA_scanlines
 	.de_out(),
 	.ce_out()
 );
-
 
 	//Pines de datos: los gobierna el modulo SNAC o, con i_jb_ena, el bus Joybus
 	wire       bk0_dir = i_jb_ena ? i_jb_bank0_low : CART_BK0_DIR;
@@ -541,7 +532,7 @@ endmodule
 module sync_fix
 (
 	input clk,
-	
+
 	input sync_in,
 	output sync_out
 );
