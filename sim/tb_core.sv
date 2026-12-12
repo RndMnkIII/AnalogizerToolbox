@@ -143,6 +143,8 @@ module tb_core;
     reg rebooting = 0;
 
     //------------------------------------------------------- "la Pocket"
+    reg       persist = 0;
+    reg [31:0] opt_v;
     reg [7:0] fbytes [0:127];
     reg       fexists = 0;
     integer   fsize = 0;
@@ -240,6 +242,11 @@ module tb_core;
                     bus_write(32'hF700_0000 + i, {fbytes[i], fbytes[i+1], fbytes[i+2], fbytes[i+3]});
             end
             host_cmd(16'h008F, 0, 0);
+            if (persist) begin                  // ajustes guardados: antes de soltar el reset
+                bus_write(32'h2000_0000, 32'd2);        // TV 50 Hz
+                bus_write(32'h2000_0010, 32'd3);        // VSync PAL
+                bus_write(32'h2000_0014, 32'hFFFF_FFF9);// CAL X -7
+            end
             host_cmd(16'h0011, 0, 0);
             #20_000;
         end
@@ -377,19 +384,24 @@ module tb_core;
     // de HS depende del modo (262/263 NTSC, 312/313 PAL) y solo se exige en los
     // cuadros en los que el modo no ha cambiado.
     reg de_q = 0, vs_q = 0;
-    reg [2:0] m_q = 0;
+    reg [6:0] m_q = 0;                     // {retraso del vertical, modo}
     integer m_stable = 0;
     always @(posedge video_rgb_clock) begin
         since_vs <= since_vs + 1;
         de_q <= video_de;
-        m_q <= dut.u_ui.u_timing.m;
-        if (dut.u_ui.u_timing.m !== m_q) m_stable <= 0;
+        // cambiar de modo o de retraso vertical deja un cuadro de otra longitud
+        m_q <= {dut.u_ui.u_timing.dly, dut.u_ui.u_timing.m};
+        if ({dut.u_ui.u_timing.dly, dut.u_ui.u_timing.m} !== m_q) m_stable <= 0;
         if (video_vs) begin
             if (frames > 1 && !rebooting) begin
                 check(de_lines == 240, "lineas activas por cuadro != 240");
-                if (m_stable > 1)
+                if (m_stable > 1) begin
+                    if (!(hs_count == 262 || hs_count == 263 || hs_count == 312 || hs_count == 313))
+                        $display("   %0d HS (modo %0d, retraso %0d)", hs_count,
+                                 dut.u_ui.u_timing.m, dut.u_ui.u_timing.dly);
                     check(hs_count == 262 || hs_count == 263 || hs_count == 312 || hs_count == 313,
                           "HS por cuadro fuera de lo previsto");
+                end
             end
             frames <= frames + 1; last_hs <= hs_count; since_vs <= 0; de_lines <= 0; hs_count <= 0;
             m_stable <= m_stable + 1;
@@ -760,6 +772,61 @@ module tb_core;
         check(!dut.u_ui.u_menu.gun_on && `PAGE == 5, "vuelta a PADS");
         check(dut.analogizer.analogizer_config[4:0] === 5'd0, "SNAC a cero al salir");
         check(dut.port_tran_so_dir === 1'b0, "el puerto link, libre otra vez");
+
+        //------------------------------------------------- menu de la Pocket
+        $display("== 10. Ajustes del menu de la Pocket (interact.json)");
+        begin : opciones
+            integer n;
+            reg [31:0] def [0:8];
+            def[0] = 0; def[1] = 0; def[2] = 0; def[3] = 9; def[4] = 0;
+            def[5] = 0; def[6] = 0; def[7] = 204; def[8] = 0;
+            for (n = 0; n < 9; n = n + 1) begin
+                reg32(32'h2000_0000 + 4*n, opt_v);
+                check(opt_v === def[n], "valor de fabrica");
+            end
+        end
+        bus_write(32'h2000_000C, 32'd10);  reg32(32'h2000_000C, opt_v);
+        check(opt_v === 32'd10, "escribir y leer VSync NTSC");
+        bus_write(32'h2000_000C, 32'd99);  reg32(32'h2000_000C, opt_v);
+        check(opt_v === 32'd12, "VSync recortado a 12");
+        bus_write(32'h2000_0014, 32'hFFFF_FFEC); reg32(32'h2000_0014, opt_v);
+        check(opt_v === 32'hFFFF_FFEC, "calibracion negativa (-20)");
+        bus_write(32'h2000_0018, 32'hFFFF_F000); reg32(32'h2000_0018, opt_v);
+        check(opt_v === 32'hFFFF_FF80, "calibracion recortada a -128");
+        #100_000;
+        check($signed(dut.u_opt.cal_x) == -20 && $signed(dut.u_opt.cal_y) == -128 &&
+              dut.u_opt.vs_ntsc == 12, "los valores llegan a clk_vid");
+        bus_write(32'h2000_0000, 32'd1);
+        bus_write(32'h2000_0020, 32'd1);   reg32(32'h2000_000C, opt_v);
+        check(opt_v === 32'd9, "restaurar la pistola");
+        reg32(32'h2000_0014, opt_v); check(opt_v === 32'd0, "restaurar la calibracion");
+        reg32(32'h2000_0000, opt_v); check(opt_v === 32'd1, "restaurar no toca la TV");
+        bus_write(32'h2000_0000, 32'd0);
+
+        $display("   con el menu abierto los botones no llegan");
+        power_cycle; #600_000;
+        host_cmd(16'h00B0, 32'd1, 0);
+        press(K_R1); #600_000;
+        check(`PAGE == 0, "boton con el menu abierto");
+        cont1_key = 32'd1 << K_R1; #3000;
+        host_cmd(16'h00B0, 32'd0, 0); #600_000;
+        check(`PAGE == 0, "boton mantenido al cerrar el menu");
+        cont1_key = 0; #3000;
+        press(K_R1); #600_000;
+        check(`PAGE == 1, "tras soltar, el boton vuelve a valer");
+
+        $display("   valores guardados puestos antes de soltar el reset");
+        persist = 1;
+        power_cycle; #80_000_000;
+        check(dut.u_ui.u_timing.m == 3 && last_hs == 312, "arranca a 50 Hz");
+        press_n(K_R1, 5); #600_000; press(K_Y); #600_000; press(K_A); #80_000_000;
+        check(dut.u_ui.u_menu.gun_on && dut.u_ui.u_menu.gun_pal &&
+              dut.u_ui.u_menu.gun_vs_dly == 3, "prueba en PAL con el VSync guardado");
+        reg32(32'h2000_0014, opt_v);
+        check(opt_v === 32'hFFFF_FFF9, "calibracion guardada");
+        press(K_UP); #600_000; reg32(32'h2000_0010, opt_v);
+        check(opt_v === 32'd4, "la Pocket lee lo cambiado con los botones");
+        persist = 0;
 
         $display("%0d comprobaciones, %0d fallos", checks, errors);
         $finish;

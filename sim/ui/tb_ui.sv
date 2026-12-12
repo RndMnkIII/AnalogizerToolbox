@@ -24,8 +24,27 @@ module tb_ui (
     output wire [4:0]  d_cur,
     output wire [31:0] d_composed,
     output wire [3:0]  d_armed, d_msg,
-    output wire        d_counting, d_pat, d_splash
+    output wire        d_counting, d_pat, d_splash,
+    // ajustes del menu de la Pocket
+    input  wire [31:0] b_addr, b_data,
+    input  wire        b_wr,
+    output wire [2:0]  d_trun
 );
+    wire [1:0]  opt_tv, opt_std;
+    wire        opt_sync, req_tgl;
+    wire [3:0]  opt_vs_ntsc, opt_vs_pal, req_idx;
+    wire signed [8:0] opt_cal_x, opt_cal_y;
+    wire [7:0]  opt_light;
+    wire [31:0] req_data;
+    opt_regs u_opt (
+        .clk_74a(clk), .bridge_addr(b_addr), .bridge_wr(b_wr), .bridge_wr_data(b_data),
+        .rd_data(), .clk_vid(clk), .req_tgl(req_tgl), .req_idx(req_idx),
+        .req_data(req_data), .tv(opt_tv), .std(opt_std), .sync_comp(opt_sync),
+        .vs_ntsc(opt_vs_ntsc), .vs_pal(opt_vs_pal), .cal_x(opt_cal_x), .cal_y(opt_cal_y),
+        .light(opt_light)
+    );
+    assign d_trun = u_ui.tmode_run;
+
     ui_top #(.VT_SECOND(24'd600_000)) u_ui (
         .clk_vid(clk), .rst(rst), .keys(keys), .loaded(loaded), .on_disk(on_disk),
         .file_word(file_word), .save_tgl(save_tgl), .save_word(save_word),
@@ -34,6 +53,10 @@ module tb_ui (
         .pk_type(pk_type), .sticks(sticks), .kbd_code(kbd_code), .mouse(mouse),
         .pad_on(pad_on), .snac_sel(snac_sel), .assign_out(assign_out),
         .vt_on(vt_on), .vt_video(vt_video),
+        .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
+        .opt_vs_ntsc(opt_vs_ntsc), .opt_vs_pal(opt_vs_pal), .opt_cal_x(opt_cal_x),
+        .opt_cal_y(opt_cal_y), .opt_light(opt_light),
+        .req_tgl(req_tgl), .req_idx(req_idx), .req_data(req_data),
         .rgb(rgb), .de(de), .hs(hs), .vs(vs),
         .an_rgb(an_rgb), .an_hs(an_hs), .an_vs(an_vs), .an_hblank(an_hblank),
         .an_vblank(an_vblank), .an_cs_ext(an_cs_ext), .an_csync(an_csync)

@@ -20,6 +20,25 @@ module tb_gun;
     wire [23:0] rgb, an_rgb;
     wire        de, hs, vs;
 
+    // ajustes del menu de la Pocket: el bridge va a 74,25 MHz
+    reg clk74 = 0;
+    always #6.734007 clk74 = ~clk74;
+    reg  [31:0] b_addr = 0, b_data = 0;
+    reg         b_wr = 0;
+    wire [31:0] b_rd, req_data;
+    wire [1:0]  opt_tv, opt_std;
+    wire        opt_sync, req_tgl;
+    wire [3:0]  opt_vs_ntsc, opt_vs_pal, req_idx;
+    wire signed [8:0] opt_cal_x, opt_cal_y;
+    wire [7:0]  opt_light;
+    opt_regs u_opt (
+        .clk_74a(clk74), .bridge_addr(b_addr), .bridge_wr(b_wr), .bridge_wr_data(b_data),
+        .rd_data(b_rd), .clk_vid(clk_vid), .req_tgl(req_tgl), .req_idx(req_idx),
+        .req_data(req_data), .tv(opt_tv), .std(opt_std), .sync_comp(opt_sync),
+        .vs_ntsc(opt_vs_ntsc), .vs_pal(opt_vs_pal), .cal_x(opt_cal_x), .cal_y(opt_cal_y),
+        .light(opt_light)
+    );
+
     ui_top #(.SPLASH_FRAMES(8'd0)) u_ui (
         .clk_vid(clk_vid), .rst(rst), .keys(keys),
         .loaded(1'b1), .on_disk(1'b1), .file_word(file_word),
@@ -31,6 +50,10 @@ module tb_gun;
         .gun_csync(gun_csync), .gun_res_tgl(res_tgl), .gun_res_ok(res_ok),
         .gun_res_id(res_id), .gun_res_port(res_port), .gun_res_btn(res_btn),
         .gun_res_x(res_x), .gun_res_y(res_y),
+        .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
+        .opt_vs_ntsc(opt_vs_ntsc), .opt_vs_pal(opt_vs_pal), .opt_cal_x(opt_cal_x),
+        .opt_cal_y(opt_cal_y), .opt_light(opt_light),
+        .req_tgl(req_tgl), .req_idx(req_idx), .req_data(req_data),
         .rgb(rgb), .de(de), .hs(hs), .vs(vs),
         .an_rgb(an_rgb), .an_hs(), .an_vs(), .an_hblank(), .an_vblank(),
         .an_cs_ext(), .an_csync()
@@ -81,6 +104,17 @@ module tb_gun;
     task automatic check(input bit ok, input string what);
         checks++;
         if (!ok) begin errors++; $display("  FALLO: %s", what); end
+    endtask
+
+    // la Pocket escribe y lee un ajuste (direcciones de interact.json)
+    task automatic pocket(input [31:0] addr, input int data);
+        @(posedge clk74); b_addr <= addr; b_data <= data; b_wr <= 1;
+        @(posedge clk74); b_wr <= 0;
+        repeat (50) @(posedge clk_vid);
+    endtask
+    task automatic pocket_rd(input [31:0] addr, output int data);
+        @(posedge clk74); b_addr <= addr;
+        @(posedge clk74); @(posedge clk74); data = int'($signed(b_rd));
     endtask
 
     task automatic frames(input int n);
@@ -141,7 +175,7 @@ module tb_gun;
     endtask
 
     //------------------------------------------------------------------ guion
-    int i, c0;
+    int i, c0, v0, v1;
     initial begin
         if (!$value$plusargs("out=%s", outdir)) outdir = "out";
         repeat (20) @(posedge clk_vid);
@@ -269,6 +303,64 @@ module tb_gun;
         press(6);
         check(!u_ui.gun_pal && u_ui.gun_vs_dly == 4'd9, "X no vuelve a NTSC");
         aim(100, 60, "de vuelta a ntsc");
+
+        $display("== Ajustes del menu de la Pocket");
+        pocket(32'h2000_000C, 11);
+        frames(2);
+        check(u_ui.gun_vs_dly == 4'd11, "VSync NTSC desde la Pocket");
+        aim(100, 60, "pocket vs 11");
+        frames(1);
+        check(cells(6, 31, 2) == "11", {"VSYNC en pantalla: ", cells(6, 31, 2)});
+        pocket(32'h2000_0004, 2);                // PAL
+        frames(3);
+        check(u_ui.gun_pal && u_ui.tmode == 3'd3 && u_ui.gun_vs_dly == 4'd0, "estandar PAL desde la Pocket");
+        aim(100, 60, "pocket pal");
+        pocket(32'h2000_0004, 0);
+        frames(3);
+        check(!u_ui.gun_pal && u_ui.tmode == 3'd1, "estandar como la tele");
+        pocket(32'h2000_001C, 90);               // menos de 66h: la pistola no ve
+        frames(4);
+        check(st() == 2, $sformatf("fondo a 90: estado %0d", st()));
+        check(cells(11, 30, 3) == "090", {"brillo en pantalla: ", cells(11, 30, 3)});
+        pocket(32'h2000_001C, 130);
+        aim(100, 60, "fondo a 130");
+        pocket(32'h2000_001C, 10);
+        pocket_rd(32'h2000_001C, v0);
+        check(v0 == 64, $sformatf("brillo minimo %0d", v0));
+        pocket(32'h2000_0014, -20);              // calibracion negativa
+        pocket(32'h2000_0018, 500);              // se recorta
+        pocket_rd(32'h2000_0014, v0); pocket_rd(32'h2000_0018, v1);
+        check(v0 == -20 && v1 == 128, $sformatf("calibracion leida %0d,%0d", v0, v1));
+        check(int'($signed(u_ui.u_gun.cal_x)) == -20, "calibracion negativa en la prueba");
+        frames(2);
+        check(cells(22, 11, 4) == "-020", {"DX en pantalla: ", cells(22, 11, 4)});
+        pocket(32'h2000_0020, 1);                // restablecer
+        frames(2);
+        pocket_rd(32'h2000_000C, v0); pocket_rd(32'h2000_001C, v1);
+        check(v0 == 9 && v1 == 204 && u_ui.gun_vs_dly == 4'd9, "restablecer");
+        check(int'($signed(u_ui.u_gun.cal_x)) == 0 && int'($signed(u_ui.u_gun.cal_y)) == 0,
+              "restablecer borra la calibracion");
+        aim(100, 60, "tras restablecer");
+
+        $display("== Lo cambiado con los botones se lee y se conserva");
+        press(0);                                // +10
+        press(7);                                // compuesto
+        pocket_rd(32'h2000_000C, v0); pocket_rd(32'h2000_0008, v1);
+        check(v0 == 10 && v1 == 1, $sformatf("la Pocket lee %0d, %0d", v0, v1));
+        gun.opt_x = 12; gun.opt_y = 3;
+        press(4); aim_x = 160; aim_y = 120; frames(4);
+        gun.trigger = 1; frames(3); gun.trigger = 0; frames(2);
+        pocket_rd(32'h2000_0014, v0); pocket_rd(32'h2000_0018, v1);
+        check(near_(v0, 9, 1) && near_(v1, 3, 1), $sformatf("calibracion guardada %0d,%0d", v0, v1));
+        press(5); press(4);                      // salir de la prueba
+        check(!gun_on, "no sale para probar la persistencia");
+        press(7); press(4);                      // volver a entrar
+        check(gun_on && u_ui.gun_vs_dly == 4'd10 && u_ui.gun_comp, "no conserva retraso y sincronismo");
+        aim(100, 60, "calibracion conservada", 1);
+        gun.opt_x = 0; gun.opt_y = 0;
+        pocket(32'h2000_0020, 1);
+        frames(2);
+        aim(100, 60, "de fabrica");
 
         $display("== Puerto 2, sin pistola");
         gun_at = 1;

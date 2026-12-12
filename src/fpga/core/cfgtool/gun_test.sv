@@ -21,7 +21,14 @@ module gun_test (
     input  wire [3:0]  vs_dly,        // lineas de adelanto de la imagen (0..12)
     input  wire        sync_comp,     // 0: HS xnor VS, 1: compuesto normalizado
     input  wire        arm_req,       // pulso: armar la calibracion
-    input  wire        clr_req,       // pulso: borrar calibracion y marcas
+    input  wire        clr_req,       // pulso: borrar marcas y cuentas
+    // calibracion guardada (opt_regs) y la que se acaba de medir
+    input  wire signed [8:0] cal_x,
+    input  wire signed [8:0] cal_y,
+    output reg         cal_set,       // pulso: cal_x_new / cal_y_new validos
+    output reg  signed [8:0] cal_x_new,
+    output reg  signed [8:0] cal_y_new,
+    input  wire [7:0]  light,         // gris del fondo (solo se muestra)
 
     // resultado del SIO (dominio 48 MHz; estable cuando cambia res_tgl)
     input  wire        res_tgl,
@@ -66,7 +73,12 @@ module gun_test (
     wire signed [20:0] x3 = xs + (xs <<< 1);
 
     //--------------------------------------------- calibracion, marcas, cuentas
-    reg signed [18:0] cal_x = 19'sd0, cal_y = 19'sd0;
+    wire signed [18:0] cal_xw = {{10{cal_x[8]}}, cal_x};
+    wire signed [18:0] cal_yw = {{10{cal_y[8]}}, cal_y};
+    function automatic signed [8:0] sat(input signed [18:0] v);      // +-128
+        sat = (v > 19'sd128) ? 9'sd128 : (v < -19'sd128) ? -9'sd128 : v[8:0];
+    endfunction
+    initial begin cal_set = 1'b0; cal_x_new = 9'sd0; cal_y_new = 9'sd0; end
     reg        armed = 1'b0;
     reg [3:0]  warm = 4'd0;          // los primeros sondeos no cuentan: al entrar
                                      // cambia el video y la medida aun no vale
@@ -78,8 +90,8 @@ module gun_test (
     reg [7:0]  mk_v = 8'd0;
     reg [2:0]  mk_i = 3'd0;
 
-    wire signed [18:0] px = px0 - cal_x;
-    wire signed [18:0] py = py0 - cal_y;
+    wire signed [18:0] px = px0 - cal_xw;
+    wire signed [18:0] py = py0 - cal_yw;
     wire on_scr = (px >= 19'sd0) && (px < 19'sd320) && (py >= 19'sd0) && (py < 19'sd240);
 
     wire trig = ok_r && !btn_r[13];          // gatillo
@@ -87,6 +99,7 @@ module gun_test (
     wire btn_b = ok_r && !btn_r[14];         // boton lateral B
 
     always @(posedge clk) begin
+        cal_set <= 1'b0;
         s1 <= 1'b0;
         s2 <= s1;
         if (new_res) begin
@@ -115,7 +128,8 @@ module gun_test (
             if (st == ST_OK) begin
                 if (trig && !trig_q) begin
                     if (armed) begin
-                        cal_x <= px0 - MID_X; cal_y <= py0 - MID_Y; armed <= 1'b0;
+                        cal_x_new <= sat(px0 - MID_X); cal_y_new <= sat(py0 - MID_Y);
+                        cal_set <= 1'b1; armed <= 1'b0;
                     end else if (on_scr) begin
                         mk_x[mk_i] <= px[8:0]; mk_y[mk_i] <= py[7:0];
                         mk_v[mk_i] <= 1'b1; mk_i <= mk_i + 3'd1;
@@ -129,7 +143,7 @@ module gun_test (
         end
         if (arm_req) armed <= 1'b1;
         if (clr_req || !on) begin
-            armed <= 1'b0; cal_x <= 19'sd0; cal_y <= 19'sd0;
+            armed <= 1'b0;
             mk_v <= 8'd0; mk_i <= 3'd0; okc <= 16'd0; nlc <= 16'd0;
             minx <= 16'hFFFF; maxx <= 16'd0; miny <= 16'hFFFF; maxy <= 16'd0;
         end
@@ -144,7 +158,7 @@ module gun_test (
     //---------------------------------------- binario -> BCD, un valor cada vez
     localparam [3:0] V_X = 4'd0, V_Y = 4'd1, V_PX = 4'd2, V_PY = 4'd3, V_OK = 4'd4,
                      V_NL = 4'd5, V_MINX = 4'd6, V_MAXX = 4'd7, V_MINY = 4'd8,
-                     V_MAXY = 4'd9, V_DX = 4'd10, V_DY = 4'd11, V_DLY = 4'd12;
+                     V_MAXY = 4'd9, V_DX = 4'd10, V_DY = 4'd11, V_DLY = 4'd12, V_LIGHT = 4'd13;
 
     function automatic [19:0] add3(input [19:0] d);
         integer i;
@@ -176,13 +190,14 @@ module gun_test (
             V_MAXX:  src = {1'b0, maxx};
             V_MINY:  src = {1'b0, (okc == 16'd0) ? 16'd0 : miny};
             V_MAXY:  src = {1'b0, maxy};
-            V_DX:    src = signmag(cal_x);
-            V_DY:    src = signmag(cal_y);
+            V_DX:    src = signmag(cal_xw);
+            V_DY:    src = signmag(cal_yw);
+            V_LIGHT: src = {9'd0, light};
             default: src = {13'd0, vs_dly};
         endcase
     end
 
-    reg [20:0] bcd [0:12];             // {negativo, 5 digitos}
+    reg [20:0] bcd [0:13];             // {negativo, 5 digitos}
     reg [4:0]  k = 5'd0;
     reg [15:0] bin = 16'd0;
     reg [19:0] dec = 20'd0;
@@ -197,7 +212,7 @@ module gun_test (
             k <= k + 5'd1;
         end else begin
             bcd[vi] <= {neg, dec};
-            vi <= (vi == V_DLY) ? V_X : vi + 4'd1;
+            vi <= (vi == V_LIGHT) ? V_X : vi + 4'd1;
             k <= 5'd0;
         end
     end
@@ -275,11 +290,16 @@ module gun_test (
                 if (col == 6'd23) begin t_hit = 1'b1; t_cell[7:0] = bcd[V_PY][20] ? "-" : " "; end
                 if (t_hit && st != ST_OK) t_cell[7:0] = "-";
             end
-            5'd11: if (col >= 6'd3 && col <= 6'd19) begin
-                i = col - 6'd3; t_hit = 1'b1;
-                t_cell = {PL_PAPER, sch(S_TRIG, i)};
-                if ((i <= 6'd6 && trig) || (i == 6'd10 && btn_a) || (i == 6'd14 && btn_b))
-                    t_cell[11:8] = PL_SEL;
+            5'd11: begin
+                if (col >= 6'd3 && col <= 6'd19) begin
+                    i = col - 6'd3; t_hit = 1'b1;
+                    t_cell = {PL_PAPER, sch(S_TRIG, i)};
+                    if ((i <= 6'd6 && trig) || (i == 6'd10 && btn_a) || (i == 6'd14 && btn_b))
+                        t_cell[11:8] = PL_SEL;
+                end
+                if (col >= 6'd30 && col <= 6'd32) begin
+                    t_hit = 1'b1; t_cell[7:0] = dig(bcd[V_LIGHT], 3'(6'd32 - col));
+                end
             end
             5'd18: if (armed && col >= 6'd6 && col <= 6'd32) begin
                 i = col - 6'd6; t_hit = 1'b1; t_cell = {PL_PAPERR, sch(S_AIM, i)};

@@ -69,6 +69,19 @@ module ui_top #(
     input  wire [15:0] gun_res_x,
     input  wire [15:0] gun_res_y,
 
+    // ajustes del menu de la Pocket (opt_regs.sv, ya en clk_vid)
+    input  wire [1:0]  opt_tv,
+    input  wire [1:0]  opt_std,
+    input  wire        opt_sync,
+    input  wire [3:0]  opt_vs_ntsc,
+    input  wire [3:0]  opt_vs_pal,
+    input  wire signed [8:0] opt_cal_x,
+    input  wire signed [8:0] opt_cal_y,
+    input  wire [7:0]  opt_light,
+    output wire        req_tgl,       // cambios hechos con los botones
+    output wire [3:0]  req_idx,
+    output wire [31:0] req_data,
+
     // video de la Pocket, registrado en clk_vid; hs/vs activos en alto (nivel)
     output reg  [23:0] rgb,
     output reg         de,
@@ -92,6 +105,9 @@ module ui_top #(
     wire [31:0] composed;
 
     wire        gun_pal, gun_comp, gun_arm, gun_clr, gun_hit, gun_ovl;
+    wire        cal_set;
+    wire signed [8:0] cal_x_new, cal_y_new;
+    wire [2:0]  tmode_run;
     wire [3:0]  gun_vs_dly;
     wire [4:0]  gun_row;
     wire [5:0]  gun_col;
@@ -141,7 +157,12 @@ module ui_top #(
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
         .notice(notice), .sog_note(sog_note),
         .gun_on(gun_on), .gun_pal(gun_pal), .gun_vs_dly(gun_vs_dly), .gun_comp(gun_comp),
-        .gun_arm(gun_arm), .gun_clr(gun_clr), .gun_video(gun_video)
+        .gun_arm(gun_arm), .gun_clr(gun_clr), .gun_video(gun_video),
+        .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
+        .opt_vs_ntsc(opt_vs_ntsc), .opt_vs_pal(opt_vs_pal),
+        .req_tgl(req_tgl), .req_idx(req_idx), .req_data(req_data),
+        .cal_set(cal_set), .cal_x_new(cal_x_new), .cal_y_new(cal_y_new),
+        .tmode_run(tmode_run)
     );
 
     wire        wr_en;
@@ -154,7 +175,7 @@ module ui_top #(
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
         .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
         .msg(msg), .err_code(err_code),
-        .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode),
+        .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
         .notice(notice), .sog_note(sog_note),
@@ -172,7 +193,7 @@ module ui_top #(
     wire       t_de, t_hs, t_vs, t_hb, t_vb, t_cs_ext, t_cs, t_ilace, t_pal, t_vsl;
 
     video_timing u_timing (
-        .clk(clk_vid), .reset(rst), .mode(tmode), .vs_dly(gun_on ? gun_vs_dly : 4'd0),
+        .clk(clk_vid), .reset(rst), .mode(tmode_run), .vs_dly(gun_vs_dly),
         .vs_line(t_vsl),
         .ui_x(ui_x), .ui_y(ui_y), .ui_de(t_de), .hsync(t_hs), .vs_apf(t_vs_apf),
         .vsync(t_vs), .hblank(t_hb), .vblank(t_vb), .cs_ext(t_cs_ext), .csync(t_cs),
@@ -232,14 +253,20 @@ module ui_top #(
     wire [23:0] text_rgb = {x_rgb[17:12], x_rgb[17:16],
                             x_rgb[11:6],  x_rgb[11:10],
                             x_rgb[5:0],   x_rgb[5:4]};
+    // en la prueba de la GunCon el gris del fondo (lo que ve la pistola) se
+    // ajusta desde el menu de la Pocket
+    wire gun_paper = gun_on && notice == 3'd0 && x_rgb == ui_pkg::PAPER666;
     wire [23:0] pix = (pat_on && !band) ? pat_rgb : !x_de ? 24'd0 :
                       splash ? splash_rgb :
-                      (gun_ovl && notice == 3'd0) ? gun_rgb : text_rgb;
+                      (gun_ovl && notice == 3'd0) ? gun_rgb :
+                      gun_paper ? {3{opt_light}} : text_rgb;
 
     //------------------------------------------------------------------ GunCon
     gun_test u_gun (
         .clk(clk_vid), .on(gun_on), .pal(gun_pal), .vs_dly(gun_vs_dly),
         .sync_comp(gun_comp), .arm_req(gun_arm), .clr_req(gun_clr),
+        .cal_x(opt_cal_x), .cal_y(opt_cal_y), .cal_set(cal_set),
+        .cal_x_new(cal_x_new), .cal_y_new(cal_y_new), .light(opt_light),
         .res_tgl(gun_res_tgl), .res_ok(gun_res_ok), .res_id(gun_res_id),
         .res_port(gun_res_port), .res_btn(gun_res_btn), .res_x(gun_res_x),
         .res_y(gun_res_y),

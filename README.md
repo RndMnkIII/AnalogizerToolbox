@@ -74,6 +74,29 @@ el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
 | MCLK / MDAT | pin31 / bank0[5] |
 | Dato del mando (tipos 0x0C a 0x0E) | bank0[4] |
 
+## Ajustes en el menú de la Pocket
+
+En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
+`analogizer.bin`: los guarda la Pocket para este core.
+
+| Ajuste | Valores | De fábrica |
+|---|---|---|
+| TV output | Auto, 60 Hz, 50 Hz | Auto |
+| Gun test standard | As TV output, NTSC, PAL | As TV output |
+| Gun link sync | HS XNOR VS, Composite | HS XNOR VS |
+| Gun VSync NTSC / PAL | 0 a 12 líneas | 9 / 0 |
+| Gun calibration X / Y | -128 a 128 píxeles | 0 |
+| Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
+| Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
+
+- **TV output** es la frecuencia a la que sale el configurador por el Analogizer.
+  En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
+  y con los modos de 31 kHz va siempre a 60 Hz.
+- Lo que cambias con los botones en la prueba de la pistola se ve también en el
+  menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
+  abrir el menú antes de salir.
+- Con el menú abierto, el configurador ignora los botones.
+
 ## Probar la pistola G-Con45 (GunCon)
 
 Necesita:
@@ -95,13 +118,15 @@ punto de mira rojo, las marcas azules de los disparos y los extremos medidos.
 | Botón A de la pistola, o A de la Pocket | Calibrar: dispara al centro de la diana |
 | Botón B de la pistola | Borrar marcas y estadísticas |
 | Arriba/Abajo | Líneas que se adelanta la imagen al VSYNC (0 a 12) |
-| X | NTSC / PAL (fijado si la salida es Y/C) |
+| X | NTSC / PAL (fijado si la salida es Y/C); queda guardado como ajuste |
 | Y | Sincronismo del puerto link: `HS XNOR VS` o `COMPOSITE` |
 | SELECT | Borrar calibración y marcas |
 | B | Salir (pide desenchufar la pistola) |
 
 La salida de vídeo es la que ya estaba usando el core (o la marcada en VIDEO si
-arrancó sin Analogizer). La calibración no se guarda en ningún fichero.
+arrancó sin Analogizer). La calibración, el retraso, el sincronismo y NTSC/PAL se
+conservan como ajustes del menú de la Pocket. `LIGHT` es el gris del fondo: bájalo
+desde el menú para ver con cuánta luz deja de verlo la pistola en tu CRT.
 
 Cosas a tener en cuenta:
 
@@ -188,6 +213,7 @@ src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
 src/fpga/core/cfgtool/test_pattern.sv cartas
 src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
 src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
+src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.json)
 src/fpga/analogizer/guncon_sio.sv     sondeo de la GunCon (SIO de PSX)
 src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
@@ -231,13 +257,13 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 95 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 1873 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 121 comprobaciones sin fallos.
+- **Core completo** (`sim/run.sh`): 1922 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
   módulo SNAC real y un modelo de ratón (el teclado es un sustituto).
-- **GunCon** (`sim/gun/run.sh`): 104 comprobaciones sin fallos, con la interfaz,
+- **GunCon** (`sim/gun/run.sh`): 132 comprobaciones sin fallos, con la interfaz,
   el módulo SNAC real y un modelo de pistola que mide el haz a partir del
   sincronismo del puerto link: el punto de mira cae donde apunta (±1 px). El
   modelo es una idealización; **falta probar con la pistola de verdad**.

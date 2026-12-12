@@ -286,6 +286,42 @@ int main(int argc, char** argv) {
     double secs = (cyc - t0) / 6e6;
     printf("Bienvenida: %.2f s\n", secs);
     CHECK(secs > 2.4 && secs < 2.6, "la bienvenida dura %.2f s", secs);
+
+    // salida a TV en 60/50 Hz (menu de la Pocket, 0x20000000)
+    printf("Salida a TV 60/50 Hz:\n");
+    mon_bad = 0;                                  // lo anterior ya se comprobo
+    auto pocket = [](uint32_t addr, uint32_t data) {
+        t->b_addr = addr; t->b_data = data; t->b_wr = 1; run(1); t->b_wr = 0; run(40);
+    };
+    auto boot = [](uint32_t video) {
+        t->rst = 1; t->loaded = 0; t->keys = 0; t->file_word = (video << 10) | (1u << 5);
+        run(50); t->rst = 0; mon_frames = 0; mon_lines = 0;   // el cuadro cortado no cuenta
+        run(50); t->loaded = 1; run(3000);
+        press(KA);                                    // salta la bienvenida
+    };
+    boot(4);                                          // Y/C PAL, en auto
+    CHECK(t->d_trun == 3 && t->d_tmode == 0, "Y/C PAL sale a 50 Hz (%d)", t->d_trun);
+    mon_frames = 0;
+    measure("Y/C PAL auto", 3, 384, 624, false, 5, 288);
+    for (int i = 0; i < 6; i++) press(R1);
+    CHECK(t->d_page == 6, "pagina CRT");
+    capture("22_crt_50hz");
+    press(R1); press(L1);
+    pocket(0x20000000, 1);                            // 60 Hz forzado
+    CHECK(t->d_trun == 0, "60 Hz forzado (%d)", t->d_trun);
+    measure("Y/C PAL 60", 0, 382, 524, false, 0, 240);
+    pocket(0x20000000, 0);
+    boot(0);                                          // RGBS
+    CHECK(t->d_trun == 0, "RGBS en auto va a 60 Hz (%d)", t->d_trun);
+    pocket(0x20000000, 2);
+    CHECK(t->d_trun == 3, "RGBS a 50 Hz (%d)", t->d_trun);
+    measure("RGBS 50", 3, 384, 624, false, 5, 288);
+    boot(3);                                          // Y/C NTSC: nunca 50
+    CHECK(t->d_trun == 0, "Y/C NTSC se queda a 60 Hz (%d)", t->d_trun);
+    boot(5);                                          // 31 kHz: nunca 50
+    CHECK(t->d_trun == 0, "31 kHz se queda a 60 Hz (%d)", t->d_trun);
+    pocket(0x20000000, 0);
+    CHECK(mon_bad == 0, "%d cuadros mal formados al cambiar de 60 a 50 Hz", mon_bad);
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     delete t;
     return fails ? 1 : 0;

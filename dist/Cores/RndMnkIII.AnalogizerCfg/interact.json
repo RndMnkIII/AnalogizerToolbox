@@ -1,3 +1,161 @@
 {
-    "interact": { "magic": "APF_VER_1", "variables": [], "messages": [] }
+    "interact": {
+        "magic": "APF_VER_1",
+        "variables": [
+            {
+                "name": "TV output",
+                "id": 1,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000000",
+                "defaultval": 0,
+                "options": [
+                    {
+                        "value": 0,
+                        "name": "Auto"
+                    },
+                    {
+                        "value": 1,
+                        "name": "60 Hz"
+                    },
+                    {
+                        "value": 2,
+                        "name": "50 Hz"
+                    }
+                ]
+            },
+            {
+                "name": "Gun test standard",
+                "id": 2,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000004",
+                "defaultval": 0,
+                "options": [
+                    {
+                        "value": 0,
+                        "name": "As TV output"
+                    },
+                    {
+                        "value": 1,
+                        "name": "NTSC"
+                    },
+                    {
+                        "value": 2,
+                        "name": "PAL"
+                    }
+                ]
+            },
+            {
+                "name": "Gun link sync",
+                "id": 3,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000008",
+                "defaultval": 0,
+                "options": [
+                    {
+                        "value": 0,
+                        "name": "HS XNOR VS"
+                    },
+                    {
+                        "value": 1,
+                        "name": "Composite"
+                    }
+                ]
+            },
+            {
+                "name": "Gun VSync NTSC",
+                "id": 4,
+                "type": "slider_u32",
+                "enabled": true,
+                "persist": true,
+                "address": "0x2000000C",
+                "defaultval": 9,
+                "graphical": {
+                    "signed": false,
+                    "min": 0,
+                    "max": 12,
+                    "adjust_small": 1,
+                    "adjust_large": 3
+                }
+            },
+            {
+                "name": "Gun VSync PAL",
+                "id": 5,
+                "type": "slider_u32",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000010",
+                "defaultval": 0,
+                "graphical": {
+                    "signed": false,
+                    "min": 0,
+                    "max": 12,
+                    "adjust_small": 1,
+                    "adjust_large": 3
+                }
+            },
+            {
+                "name": "Gun calibration X",
+                "id": 6,
+                "type": "slider_u32",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000014",
+                "defaultval": 0,
+                "graphical": {
+                    "signed": true,
+                    "min": -128,
+                    "max": 128,
+                    "adjust_small": 1,
+                    "adjust_large": 10
+                }
+            },
+            {
+                "name": "Gun calibration Y",
+                "id": 7,
+                "type": "slider_u32",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000018",
+                "defaultval": 0,
+                "graphical": {
+                    "signed": true,
+                    "min": -128,
+                    "max": 128,
+                    "adjust_small": 1,
+                    "adjust_large": 10
+                }
+            },
+            {
+                "name": "Gun screen light",
+                "id": 8,
+                "type": "slider_u32",
+                "enabled": true,
+                "persist": true,
+                "address": "0x2000001C",
+                "defaultval": 204,
+                "graphical": {
+                    "signed": false,
+                    "min": 64,
+                    "max": 255,
+                    "adjust_small": 1,
+                    "adjust_large": 16
+                }
+            },
+            {
+                "name": "Gun: restore defaults",
+                "id": 9,
+                "type": "action",
+                "enabled": true,
+                "address": "0x20000020",
+                "value": 1
+            }
+        ],
+        "messages": []
+    }
 }

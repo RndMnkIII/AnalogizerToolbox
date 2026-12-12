@@ -648,7 +648,7 @@ def build_gun_page():
                           (19, 3, "SAMPLES"), (19, 22, "NO LIGHT"),
                           (20, 3, "RAW X MIN"), (20, 22, "MAX"),
                           (21, 3, "RAW Y MIN"), (21, 22, "MAX"),
-                          (22, 3, "CAL  DX"), (22, 22, "DY")):
+                          (22, 3, "CAL  DX"), (22, 22, "DY"), (11, 24, "LIGHT")):
         s.text(row, col, txt, "PAPERB")
     s.text(24, 3, "GUN  TRIGGER mark  A cal  B clear", "PAPER")
     s.text(25, 3, "PAD  A cal  SELECT reset  B exit", "PAPER")
@@ -696,6 +696,12 @@ def write_package():
         for i, c in enumerate(codes):
             suffix = f"_{i}" if len(codes) > 1 else ""
             lines.append(f"    localparam [7:0] CH_{name}{suffix} = 8'h{c:02X};")
+    # ajustes del menu de la Pocket (opt_regs.sv): direccion = 0x20000000 + 4*indice
+    for n, name in enumerate(("TV", "STD", "SYNC", "VS_NTSC", "VS_PAL", "CAL_X", "CAL_Y",
+                              "LIGHT", "RESET", "CAL")):   # CAL: X e Y a la vez (interno)
+        lines.append(f"    localparam [3:0] OPT_{name} = 4'd{n};")
+    r, gr, b = (v >> 2 for v in PAPER)   # fondo de la prueba tal como sale de la paleta
+    lines.append(f"    localparam [17:0] PAPER666 = 18'h{r << 12 | gr << 6 | b:05X};")
     lines.append(f"    localparam [5:0] SOG_COL = 6'd{SOG_COL};")
     lines.append(f"    localparam [5:0] AB_COL  = 6'd{AB_COL};")
     lines.append(f"    localparam [4:0] NT_R0 = 5'd{NT_ROWS[0]}, NT_R1 = 5'd{NT_ROWS[1]};")

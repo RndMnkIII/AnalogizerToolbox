@@ -310,10 +310,12 @@ synch_3 s01(pll_core_locked, pll_core_locked_s, clk_74a);
 //------------------------------------------------------------------ bridge
 wire [31:0] cmd_bridge_rd_data;
 wire [31:0] cfg_rd_data;
+wire [31:0] opt_rd_data;
 
 always @(*) begin
     casex(bridge_addr)
     32'h1000xxxx: bridge_rd_data <= cfg_rd_data;          // param struct + payload
+    32'h2000xxxx: bridge_rd_data <= opt_rd_data;          // ajustes (interact.json)
     32'hF8xxxxxx: bridge_rd_data <= cmd_bridge_rd_data;   // comandos APF
     default:      bridge_rd_data <= 32'd0;
     endcase
@@ -470,6 +472,45 @@ wire [31:0] keys_vid;
 synch_3               s02(reset_n, reset_vid_n, clk_vid);
 synch_3 #(.WIDTH(32)) s03(cont1_key, keys_vid, clk_vid);
 
+// Con el menu de la Pocket abierto los botones no son del configurador; al
+// cerrarlo se esperan a que esten sueltos.
+wire        inmenu_vid;
+synch_3               s19(osnotify_inmenu, inmenu_vid, clk_vid);
+reg         keys_hold = 1'b0;
+always @(posedge clk_vid) begin
+    if (inmenu_vid)                  keys_hold <= 1'b1;
+    else if (keys_vid[15:0] == 16'd0) keys_hold <= 1'b0;
+end
+wire [15:0] menu_keys = (inmenu_vid || keys_hold) ? 16'd0 : keys_vid[15:0];
+
+// ajustes del menu de la Pocket
+wire [1:0]  opt_tv, opt_std;
+wire        opt_sync, req_tgl;
+wire [3:0]  opt_vs_ntsc, opt_vs_pal, req_idx;
+wire signed [8:0] opt_cal_x, opt_cal_y;
+wire [7:0]  opt_light;
+wire [31:0] req_data;
+
+opt_regs u_opt (
+    .clk_74a        ( clk_74a ),
+    .bridge_addr    ( bridge_addr ),
+    .bridge_wr      ( bridge_wr ),
+    .bridge_wr_data ( bridge_wr_data ),
+    .rd_data        ( opt_rd_data ),
+    .clk_vid        ( clk_vid ),
+    .req_tgl        ( req_tgl ),
+    .req_idx        ( req_idx ),
+    .req_data       ( req_data ),
+    .tv             ( opt_tv ),
+    .std            ( opt_std ),
+    .sync_comp      ( opt_sync ),
+    .vs_ntsc        ( opt_vs_ntsc ),
+    .vs_pal         ( opt_vs_pal ),
+    .cal_x          ( opt_cal_x ),
+    .cal_y          ( opt_cal_y ),
+    .light          ( opt_light )
+);
+
 // resto de mandos de la Pocket / Dock (PADS)
 wire [31:0] keys2_vid, keys3_vid, keys4_vid;
 synch_3 #(.WIDTH(32)) s06(cont2_key, keys2_vid, clk_vid);
@@ -512,7 +553,7 @@ wire        an_hs, an_vs, an_hb, an_vb, an_cs_ext, an_csync;
 ui_top u_ui (
     .clk_vid   ( clk_vid ),
     .rst       ( ~reset_vid_n ),
-    .keys      ( keys_vid[15:0] ),
+    .keys      ( menu_keys ),
     .loaded    ( cfg_loaded ),
     .on_disk   ( cfg_on_disk ),
     .file_word ( cfg_file_word ),
@@ -544,6 +585,17 @@ ui_top u_ui (
     .gun_res_btn  ( gun_res_btn ),
     .gun_res_x    ( gun_res_x ),
     .gun_res_y    ( gun_res_y ),
+    .opt_tv       ( opt_tv ),
+    .opt_std      ( opt_std ),
+    .opt_sync     ( opt_sync ),
+    .opt_vs_ntsc  ( opt_vs_ntsc ),
+    .opt_vs_pal   ( opt_vs_pal ),
+    .opt_cal_x    ( opt_cal_x ),
+    .opt_cal_y    ( opt_cal_y ),
+    .opt_light    ( opt_light ),
+    .req_tgl      ( req_tgl ),
+    .req_idx      ( req_idx ),
+    .req_data     ( req_data ),
     .rgb       ( ui_rgb ),
     .de        ( ui_de ),
     .hs        ( ui_hs ),

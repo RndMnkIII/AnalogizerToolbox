@@ -72,12 +72,29 @@ module menu_ctrl
 
     // prueba de la GunCon (ver gun_test.sv)
     output reg         gun_on,
-    output reg         gun_pal,       // temporizacion PAL (NTSC si no)
-    output reg  [3:0]  gun_vs_dly,    // lineas de adelanto de la imagen
-    output reg         gun_comp,      // sincronismo del puerto link: compuesto
+    output wire        gun_pal,       // temporizacion PAL (NTSC si no)
+    output wire [3:0]  gun_vs_dly,    // lineas de adelanto de la imagen
+    output wire        gun_comp,      // sincronismo del puerto link: compuesto
     output reg         gun_arm,       // pulso: armar la calibracion
-    output reg         gun_clr,       // pulso: borrar calibracion y marcas
-    output wire [3:0]  gun_video      // modo de video de la prueba
+    output reg         gun_clr,       // pulso: borrar marcas y cuentas
+    output wire [3:0]  gun_video,     // modo de video de la prueba
+
+    // ajustes del menu de la Pocket (opt_regs.sv), ya en clk
+    input  wire [1:0]  opt_tv,
+    input  wire [1:0]  opt_std,
+    input  wire        opt_sync,
+    input  wire [3:0]  opt_vs_ntsc,
+    input  wire [3:0]  opt_vs_pal,
+    // cambios hechos con los botones, hacia opt_regs
+    output reg         req_tgl,
+    output reg  [3:0]  req_idx,
+    output reg  [31:0] req_data,
+    // calibracion medida por gun_test
+    input  wire        cal_set,
+    input  wire signed [8:0] cal_x_new,
+    input  wire signed [8:0] cal_y_new,
+
+    output wire [2:0]  tmode_run      // temporizacion que se usa de verdad
 );
     import ui_pkg::*;
 
@@ -89,8 +106,9 @@ module menu_ctrl
                      NT_STOP = 3'd3, NT_SOG = 3'd4, NT_GUN = 3'd5;
 
     // La GunCon necesita que la imagen empiece antes en NTSC para que quede
-    // tiempo de leerla entre la ultima linea y el sincronismo vertical.
-    localparam [3:0] GUN_DLY_NTSC = 4'd9, GUN_DLY_PAL = 4'd0, GUN_DLY_MAX = 4'd12;
+    // tiempo de leerla entre la ultima linea y el sincronismo vertical (los
+    // valores de partida estan en opt_regs).
+    localparam [3:0] GUN_DLY_MAX = 4'd12;
 
     localparam [3:0] MSG_LOADING = 4'd0, MSG_LOADED = 4'd1, MSG_NOFILE = 4'd2,
                      MSG_MODIFIED = 4'd3, MSG_SAVING = 4'd4, MSG_SAVED = 4'd5,
@@ -134,8 +152,8 @@ module menu_ctrl
         pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
         sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
         notice = NT_NONE; sog_note = 1'b0; err_code = 3'd0;
-        gun_on = 1'b0; gun_pal = 1'b0; gun_vs_dly = 4'd0; gun_comp = 1'b0;
-        gun_arm = 1'b0; gun_clr = 1'b0;
+        gun_on = 1'b0; gun_arm = 1'b0; gun_clr = 1'b0;
+        req_tgl = 1'b0; req_idx = 4'd0; req_data = 32'd0;
     end
 
     // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
@@ -150,6 +168,21 @@ module menu_ctrl
     wire       gun_31k = (gun_video >= 4'd5);
     wire       gun_yc  = (gun_video == 4'd3) || (gun_video == 4'd4);  // fija la region
     wire       psx_type = (snac == 5'h11) || (snac == 5'h13);
+
+    // La interfaz sale a 50 Hz (PAL 288p) si se pide, o sola con Y/C PAL.  No
+    // con 31 kHz ni con Y/C NTSC.
+    function automatic want50(input [3:0] v, input [1:0] tv);
+        want50 = (v < 4'd5) && (v != 4'd3) && ((tv == 2'd2) || (tv == 2'd0 && v == 4'd4));
+    endfunction
+    wire [3:0] run_v = vt_on ? vt_video : boot_video;
+    // tmode 0 es "la del menu": 60 Hz o, si toca, 50 Hz
+    assign tmode_run = (tmode == 3'd0 && !gun_on && (vt_on || boot_ena) && want50(run_v, opt_tv))
+                       ? 3'd3 : tmode;
+
+    assign gun_pal    = gun_yc ? (gun_video == 4'd4) :
+                        (opt_std == 2'd2) || (opt_std == 2'd0 && want50(gun_video, opt_tv));
+    assign gun_vs_dly = !gun_on ? 4'd0 : gun_pal ? opt_vs_pal : opt_vs_ntsc;
+    assign gun_comp   = opt_sync;
     // ya hay 31 kHz saliendo: cambiar entre modos de 31 kHz no pide confirmacion
     wire       live31 = out_on && (out_video >= 4'd5);
     // modo de partida de X si no se estaba probando nada: nunca 31 kHz a ciegas
@@ -239,6 +272,9 @@ module menu_ctrl
             end else sec_cnt <= sec_cnt + 24'd1;
         end
 
+        // el estandar de la prueba puede cambiar tambien desde el menu de la Pocket
+        if (gun_on) tmode <= gun_pal ? 3'd3 : 3'd1;
+
         if (rst) begin
             inited <= 1'b0; page <= PG_VIDEO; saving <= 1'b0; just_saved <= 1'b0;
             err_stage <= 2'd0; err_code <= 3'd0; disk_ok <= 1'b0;
@@ -250,7 +286,7 @@ module menu_ctrl
             pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
             kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
             notice <= NT_NONE; sog_note <= 1'b0;
-            gun_on <= 1'b0; gun_pal <= 1'b0; gun_vs_dly <= 4'd0; gun_comp <= 1'b0;
+            gun_on <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
                 inited <= 1'b1;
@@ -274,15 +310,12 @@ module menu_ctrl
                 notice <= NT_NONE;
                 if (notice == NT_PAD) pad_on <= 1'b1;
                 if (notice == NT_GUN && !gun_31k) begin
-                    gun_on     <= 1'b1;
-                    gun_comp   <= 1'b0;
-                    gun_pal    <= (gun_video == 4'd4);
-                    gun_vs_dly <= (gun_video == 4'd4) ? GUN_DLY_PAL : GUN_DLY_NTSC;
-                    tmode      <= (gun_video == 4'd4) ? 3'd3 : 3'd1;
+                    gun_on <= 1'b1;
+                    tmode  <= gun_pal ? 3'd3 : 3'd1;
                 end
                 if (notice == NT_STOP) begin
                     if (gun_on) begin              // de la GunCon se vuelve a PADS
-                        gun_on <= 1'b0; gun_vs_dly <= 4'd0; tmode <= 3'd0;
+                        gun_on <= 1'b0; tmode <= 3'd0;
                     end else begin
                         pad_on <= 1'b0;
                         page   <= leave_prev ? page_prev : page_next;
@@ -295,16 +328,28 @@ module menu_ctrl
         end else if (gun_on) begin
             //------------------------------------------ probando la GunCon
             if (k_b) notice <= NT_STOP;                    // primero desenchufar
-            if (k_up   && gun_vs_dly != GUN_DLY_MAX) gun_vs_dly <= gun_vs_dly + 4'd1;
-            if (k_down && gun_vs_dly != 4'd0)        gun_vs_dly <= gun_vs_dly - 4'd1;
-            if (k_x && !gun_yc) begin
-                gun_pal    <= ~gun_pal;
-                gun_vs_dly <= gun_pal ? GUN_DLY_NTSC : GUN_DLY_PAL;
-                tmode      <= gun_pal ? 3'd1 : 3'd3;
+            // los ajustes se cambian en opt_regs y vuelven por opt_*
+            if (k_up && gun_vs_dly < GUN_DLY_MAX) begin
+                req_tgl  <= ~req_tgl;
+                req_idx  <= gun_pal ? OPT_VS_PAL : OPT_VS_NTSC;
+                req_data <= {28'd0, gun_vs_dly + 4'd1};
             end
-            if (k_y)   gun_comp <= ~gun_comp;
-            if (k_a)   gun_arm  <= 1'b1;
-            if (k_sel) gun_clr  <= 1'b1;
+            if (k_down && gun_vs_dly != 4'd0) begin
+                req_tgl  <= ~req_tgl;
+                req_idx  <= gun_pal ? OPT_VS_PAL : OPT_VS_NTSC;
+                req_data <= {28'd0, gun_vs_dly - 4'd1};
+            end
+            if (k_x && !gun_yc) begin
+                req_tgl <= ~req_tgl; req_idx <= OPT_STD; req_data <= gun_pal ? 32'd1 : 32'd2;
+            end
+            if (k_y) begin
+                req_tgl <= ~req_tgl; req_idx <= OPT_SYNC; req_data <= {31'd0, ~opt_sync};
+            end
+            if (k_a)   gun_arm <= 1'b1;
+            if (k_sel) begin                       // borrar calibracion y marcas
+                gun_clr <= 1'b1;
+                req_tgl <= ~req_tgl; req_idx <= OPT_CAL; req_data <= 32'd0;
+            end
         end else if (pat_on) begin
             //------------------------------------------ cartas a pantalla completa
             if (k_b)    pat_on     <= 1'b0;
@@ -424,6 +469,12 @@ module menu_ctrl
                 disk_word  <= save_word;
                 just_saved <= 1'b1;
             end
+        end
+
+        if (!rst && cal_set) begin         // disparo de calibracion
+            req_tgl  <= ~req_tgl;
+            req_idx  <= OPT_CAL;
+            req_data <= {7'd0, cal_y_new, 7'd0, cal_x_new};
         end
     end
 
