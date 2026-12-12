@@ -46,6 +46,7 @@ module ui_top #(
     input  wire [15:0] pk_type,
     input  wire [63:0] sticks,
     input  wire [7:0]  kbd_code,
+    input  wire [31:0] mouse,         // {listo, botones M/R/L, rueda, y, x}
 
     // ordenes de las pestanas de prueba hacia el Analogizer
     output wire        pad_on,
@@ -135,7 +136,7 @@ module ui_top #(
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
         .notice(notice), .sog_note(sog_note),
         .port_btn(port_btn), .port_present(port_present),
-        .pk_btn(pk_btn), .pk_type(pk_type), .sticks(sticks), .kbd_code(kbd_code),
+        .pk_btn(pk_btn), .pk_type(pk_type), .sticks(sticks), .kbd_code(kbd_code), .mouse(mouse),
         .wr_en(wr_en), .wr_addr(wr_addr), .wr_data(wr_data)
     );
 

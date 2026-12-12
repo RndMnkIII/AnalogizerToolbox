@@ -15,6 +15,8 @@ Sin CPU: todo es SystemVerilog.
 
 ## Uso
 
+Al arrancar se ve una pantalla de bienvenida (2,5 s; cualquier botón la salta).
+
 | Botón | Acción |
 |---|---|
 | Izquierda/Derecha, L, R | Cambiar de pestaña |
@@ -54,6 +56,23 @@ El core muestra un aviso cuando hay que moverlos.
    los sticks. Con N64 se indica además qué puertos (1 a 4) responden.
 3. Para salir: **SELECT + izquierda/derecha**. Con SNAC activo pide desenchufar el
    mando antes de desactivarlo.
+
+### Teclado y ratón PS/2
+
+Con los tipos SNAC **PS/2 kbd+mouse** (0x0C a 0x0F) hace falta el adaptador PS/2
+(`hardware/PS2_Keyboard_and_Mouse_SNAC_Adapter` del repositorio `Analogizer`) y
+el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
+
+- `KEY`: el último código de tecla recibido (hexadecimal).
+- `MOUSE`: recorrido acumulado en X e Y, rueda (de −128 a +127) y botones L, M y
+  R. El botón derecho pone los contadores a cero. `MOUSE --` indica que no se ha
+  detectado ratón; se puede enchufar en cualquier momento.
+
+| Señal | Pin del cartucho |
+|---|---|
+| KCLK / KDAT | pin30 / bank0[7] |
+| MCLK / MDAT | pin31 / bank0[5] |
+| Dato del mando (tipos 0x0C a 0x0E) | bank0[4] |
 
 ## Probar vídeo (CRT)
 
@@ -126,15 +145,17 @@ src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
 src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
 src/fpga/core/cfgtool/test_pattern.sv cartas
+src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
 src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
 tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
-tools/gen_art.py                      imagen de plataforma e icono (cairocffi)
+tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
 tools/fonts/                          Space Grotesk (licencia OFL)
 dist/                                 JSON e imagenes del core
 sim/ui/run_ui.sh                      prueba de la interfaz y los timings
 sim/run.sh                            simulacion del core completo
+sim/mouse/run.sh                      prueba del raton PS/2 con el modulo SNAC real
 ```
 
 Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
@@ -142,20 +163,33 @@ Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
 ## Módulo Analogizer usado
 
 Es la carpeta `src/fpga/analogizer` de `Analogizer_openFPGA-XaindSleena`
-(commit 8b3421b), **con dos añadidos** en `openFPGA_Pocket_Analogizer.v`: las
-entradas `i_jb_*` (pines de datos como colector abierto, para N64) e
-`i_csync_ext*` (sincronismo compuesto de fuera, para NTSC y PAL). Con ambas a 0
-se comporta como el original. La carpeta del repositorio oficial (commit f76fa6c)
-no compila: en `hq2x.sv` a `hq2x_buf` le falta su `endmodule`.
+(commit 8b3421b), con estos cambios:
+
+- En `openFPGA_Pocket_Analogizer.v`, las entradas `i_jb_*` (pines de datos como
+  colector abierto, para N64) e `i_csync_ext*` (sincronismo compuesto de fuera,
+  para NTSC y PAL). Con ambas a 0 se comporta como el original.
+- `ps2_mouse.sv`, nuevo, instanciado en el módulo SNAC: inicializa el ratón,
+  detecta la rueda y el enchufado en caliente, y abandona si no hay ratón para no
+  dejar ocupado el bank0.
+- Retirados los ficheros que no se usaban (`csync.v`, `sync_fix.v`, `uart_tx.v`,
+  `scanlines.v`, `scandoubler.v`, `yc_out.sv`) y el código comentado.
+
+La carpeta del repositorio oficial (commit f76fa6c) no compila: en `hq2x.sv` a
+`hq2x_buf` le falta su `endmodule`.
+
+Algunos módulos de terceros de esa carpeta son GPL: revisa las cabeceras antes de
+publicar el repositorio.
 
 ## Verificación
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 84 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 959 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 95 comprobaciones sin fallos.
+- **Core completo** (`sim/run.sh`): 1221 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
+- **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
+  módulo SNAC real y un modelo de ratón (el teclado es un sustituto).
 - **Salida analógica** con el módulo Analogizer real (sin SNAC), leyendo los pines
   con la pantalla del menú: RGBS y RGsB idénticos píxel a píxel; YPbPr y Y/C con
   la luminancia correcta (el color no se ha medido); scandoubler y HQ2x a 31,4 kHz.

@@ -263,6 +263,20 @@ int main(int argc, char** argv) {
     press(KB); CHECK(!t->d_pat, "salir de cartas");
     press(RIGHT); CHECK(t->d_page == 0 && !t->vt_on && t->d_tmode == 0, "salida restaurada");
 
+    // PADS con SNAC PS/2 + DB15: teclado y raton
+    t->rst = 1; t->loaded = 0; t->keys = 0;
+    t->file_word = 0x0Eu | (1u << 5) | (0u << 6);
+    run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+    press(KA);                                    // salta la bienvenida
+    for (int i = 0; i < 5; i++) press(R1);
+    CHECK(t->d_page == 5, "pagina PADS (PS/2)");
+    press(KA); press(KA); CHECK(t->pad_on && t->snac_sel == 0x0E, "prueba PS/2 en marcha");
+    t->port_present = 0x3; t->port_btn = (uint64_t)0x0011 | ((uint64_t)0x8000 << 16);
+    t->sticks = 0; t->pk_btn = 0; t->pk_type = 0x0001; t->kbd_code = 0x1C;
+    t->mouse = (1u << 27) | (1u << 24) | (0x01u << 16) | (0xECu << 8) | 0x32u;   // L, W +1, Y -20, X +50
+    capture("21_pads_ps2");
+    press(RIGHT, SEL); press(KA); CHECK(!t->pad_on, "fin de la prueba PS/2");
+
     CHECK(mon_bad == 0, "%d cuadros mal formados hacia la Pocket", mon_bad);
     printf("%d cuadros vigilados hacia la Pocket\n", mon_frames);
     // sin tocar nada, la bienvenida se quita sola a los 150 cuadros

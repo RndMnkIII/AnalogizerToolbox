@@ -451,6 +451,20 @@ module tb_core;
                    (asg << 6) | (ena << 5) | snac;
     endfunction
 
+    // un paquete del raton tal como lo entrega el modulo SNAC
+    task mouse_packet(input [2:0] btn, input integer dx, input integer dy, input integer dz);
+        begin
+            @(negedge dut.clk_sys48);
+            dut.analogizer.snac.t_mouse_btn = btn;
+            dut.analogizer.snac.t_dx = dx;
+            dut.analogizer.snac.t_dy = dy;
+            dut.analogizer.snac.t_dz = dz;
+            dut.analogizer.snac.t_mouse_valid = 1;
+            @(negedge dut.clk_sys48);
+            dut.analogizer.snac.t_mouse_valid = 0;
+        end
+    endtask
+
     reg [15:0] c;
     integer i, k;
     // pulsa y, si sale un aviso, lo acepta con A
@@ -615,6 +629,39 @@ module tb_core;
         cont1_key = (32'd1 << K_SEL) | (32'd1 << K_RIGHT); #3000; cont1_key = 0; #3000;
         press(K_A); #600_000;
         check(`PAGE == 6 && dut.analogizer.analogizer_config[4:0] === 5'd0, "salida a la derecha");
+
+        $display("== 7c. Teclado y raton PS/2");
+        {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 0, 0, 'h0F, 0, 0, 0);
+        power_cycle; #600_000;
+        press_n(K_R1, 5); #600_000;
+        check(!has(26, "MOUSE"), "sin prueba no se muestra el raton");
+        press(K_A); press(K_A); #600_000;
+        check(dut.u_ui.u_menu.pad_on && dut.analogizer.analogizer_config[4:0] === 5'h0F, "PS/2 en el modulo");
+        check(has(26, "MOUSE --"), "sin raton detectado");
+        dut.analogizer.snac.t_ps2 = 8'h1C;
+        dut.analogizer.snac.t_ps2_new = 1; #100; dut.analogizer.snac.t_ps2_new = 0; #600_000;
+        check(has_text(26, 2, "KEY 1C"), "codigo de tecla");
+        dut.analogizer.snac.t_mouse_ready = 1; #600_000;
+        check(has_text(26, 2, "KEY 1C  MOUSE X+000 Y+000 W+000  L M R"), "raton listo");
+        mouse_packet(3'b001, 50, -20, 1); #600_000;
+        check(has_text(26, 2, "KEY 1C  MOUSE X+050 Y-020 W+001  L M R"), "primer paquete");
+        check(cell_pal(26, 35) == 1 && cell_pal(26, 37) == 5 && cell_pal(26, 39) == 5, "boton izquierdo");
+        mouse_packet(3'b100, 100, -127, -3); #600_000;
+        check(has_text(26, 2, "KEY 1C  MOUSE X+127 Y-128 W-002  L M R"), "limites");
+        check(cell_pal(26, 35) == 5 && cell_pal(26, 37) == 1 && cell_pal(26, 39) == 5, "boton central");
+        capture("03_pads_ps2");
+        mouse_packet(3'b010, 5, 5, 0); #600_000;
+        check(has_text(26, 2, "KEY 1C  MOUSE X+000 Y+000 W+000"), "boton derecho: a cero");
+        check(cell_pal(26, 39) == 1, "boton derecho");
+        mouse_packet(3'b000, -7, 9, 0); #600_000;
+        dut.analogizer.snac.t_mouse_ready = 0; #600_000;
+        check(has(26, "MOUSE --"), "raton desenchufado");
+        dut.analogizer.snac.t_mouse_ready = 1; #600_000;
+        check(has_text(26, 2, "KEY 1C  MOUSE X+000 Y+000 W+000"), "al volver empieza de cero");
+        cont1_key = (32'd1 << K_SEL) | (32'd1 << K_RIGHT); #3000; cont1_key = 0; #3000;
+        press(K_A); #600_000;
+        check(!dut.u_ui.u_menu.pad_on && !has(26, "MOUSE"), "al salir se quita");
+        dut.analogizer.snac.t_mouse_ready = 0;
 
         //----------------------------------------------------------------- CRT
         $display("== 8. Prueba de video");

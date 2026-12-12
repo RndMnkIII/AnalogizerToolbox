@@ -53,6 +53,7 @@ module ui_view
     input  wire [15:0] pk_type,       // campo 'type' de cada cont
     input  wire [63:0] sticks,        // 4 x {y, x} con signo, arriba = positivo
     input  wire [7:0]  kbd_code,
+    input  wire [31:0] mouse,         // {listo, botones M/R/L, rueda, y, x}
 
     // escritura de la Text RAM
     output reg         wr_en,
@@ -163,8 +164,8 @@ module ui_view
     localparam [8*38-1:0] T_PLUG   = "NOW PLUG THE CONTROLLER INTO SNAC     ";
     localparam [8*38-1:0] T_PRESS  = "PRESS BUTTONS ON THE POCKET / DOCK    ";
     localparam [8*38-1:0] T_NOPAD  = "THIS ADAPTER TYPE HAS NO GAME PADS    ";
-    localparam [8*38-1:0] T_PS2    = "PS/2 KEY CODE:      (plug pad + kbd)  ";
-    localparam [8*38-1:0] T_PS2O   = "PS/2 KEY CODE:      (no game pads)    ";
+    localparam [8*38-1:0] T_PS2M   = "KEY     MOUSE X     Y     W      L M R";
+    localparam [8*38-1:0] T_PS2N   = "KEY     MOUSE -- (plug it in any time)";
     localparam [8*38-1:0] T_DOCS   = "(JVS: see the adapter documentation)  ";
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
@@ -347,6 +348,10 @@ module ui_view
     wire [31:0] st_x   = sdec(st_v[7:0]);
     wire [31:0] st_y   = sdec(st_v[15:8]);
 
+    wire [31:0] ms_x = sdec(mouse[7:0]);
+    wire [31:0] ms_y = sdec(mouse[15:8]);
+    wire [31:0] ms_w = sdec(mouse[23:16]);
+
     //------------------------------------------------- linea de estado: bytes
     wire [5:0] hx = col_q - 6'd31;                        // 0..7
     reg  [3:0] nib;
@@ -503,9 +508,23 @@ module ui_view
                                 default: ;
                             endcase
                         end else if (snac >= 5'h0C && snac <= 5'h0F) begin  // con teclado PS/2
-                            ch = (snac == 5'h0F) ? txt(T_PS2O, ti) : txt(T_PS2, ti); pal = PL_CYAN;
-                            if (ti == 6'd15) ch = hexc(kbd_code[7:4]);
-                            if (ti == 6'd16) ch = hexc(kbd_code[3:0]);
+                            ch = mouse[27] ? txt(T_PS2M, ti) : txt(T_PS2N, ti); pal = PL_CYAN;
+                            if (ti == 6'd4) ch = hexc(kbd_code[7:4]);
+                            if (ti == 6'd5) ch = hexc(kbd_code[3:0]);
+                            if (mouse[27]) begin
+                                case (ti)
+                                    6'd15: ch = ms_x[31:24]; 6'd16: ch = ms_x[23:16];
+                                    6'd17: ch = ms_x[15:8];  6'd18: ch = ms_x[7:0];
+                                    6'd21: ch = ms_y[31:24]; 6'd22: ch = ms_y[23:16];
+                                    6'd23: ch = ms_y[15:8];  6'd24: ch = ms_y[7:0];
+                                    6'd27: ch = ms_w[31:24]; 6'd28: ch = ms_w[23:16];
+                                    6'd29: ch = ms_w[15:8];  6'd30: ch = ms_w[7:0];
+                                    6'd33: pal = mouse[24] ? PL_AMB : PL_LINE;   // L
+                                    6'd35: pal = mouse[26] ? PL_AMB : PL_LINE;   // M
+                                    6'd37: pal = mouse[25] ? PL_AMB : PL_LINE;   // R
+                                    default: ;
+                                endcase
+                            end
                         end else begin
                             ch  = (snac == 5'd0) ? txt(T_PRESS, ti) :
                                   (np == 3'd0)   ? txt(T_NOPAD, ti) : txt(T_PLUG, ti);

@@ -91,6 +91,17 @@ module openFPGA_Pocket_Analogizer_SNAC #(parameter MASTER_CLK_FREQ=50_000_000)
     reg [31:0] t_j1 = 32'h80808080, t_j2 = 32'h80808080;
     reg        t_ps2_new = 0;
     reg [7:0]  t_ps2 = 0;
+    reg        t_mouse_ready = 0, t_mouse_valid = 0;
+    reg [2:0]  t_mouse_btn = 0;
+    reg signed [8:0] t_dx = 0, t_dy = 0;
+    reg signed [4:0] t_dz = 0;
+    wire ps2 = (game_cont_type >= 5'h0C && game_cont_type <= 5'h0F);
+    assign o_mouse_ready = t_mouse_ready & ps2;
+    assign o_mouse_valid = t_mouse_valid & ps2;
+    assign o_mouse_btn = t_mouse_btn;
+    assign o_mouse_dx = t_dx;
+    assign o_mouse_dy = t_dy;
+    assign o_mouse_dz = t_dz;
     wire on = (game_cont_type != 5'd0);
     assign p1_btn_state = on ? t_p1 : 16'd0;
     assign p2_btn_state = on ? t_p2 : 16'd0;

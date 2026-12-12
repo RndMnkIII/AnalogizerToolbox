@@ -485,10 +485,13 @@ reg  [7:0]  kbd48 = 8'd0;
 wire [63:0] port_btn_vid, sticks_vid;
 wire [3:0]  present_vid;
 wire [7:0]  kbd_vid;
+reg  [31:0] mouse48 = 32'd0;          // {listo, botones M/R/L, rueda, y, x}
+wire [31:0] mouse_vid;
 synch_3 #(.WIDTH(64)) s11(port_btn48, port_btn_vid, clk_vid);
 synch_3 #(.WIDTH(64)) s12(sticks48, sticks_vid, clk_vid);
 synch_3 #(.WIDTH(4))  s13(present48, present_vid, clk_vid);
 synch_3 #(.WIDTH(8))  s14(kbd48, kbd_vid, clk_vid);
+synch_3 #(.WIDTH(32)) s18(mouse48, mouse_vid, clk_vid);
 
 // ordenes de las pestanas de test
 wire        pad_on, vt_on;
@@ -518,6 +521,7 @@ ui_top u_ui (
     .pk_type      ( {keys4_vid[31:28], keys3_vid[31:28], keys2_vid[31:28], keys_vid[31:28]} ),
     .sticks       ( sticks_vid ),
     .kbd_code     ( kbd_vid ),
+    .mouse        ( mouse_vid ),
     .pad_on       ( pad_on ),
     .snac_sel     ( snac_sel ),
     .assign_out   ( asg_sel ),
@@ -651,6 +655,34 @@ wire [15:0] sn_p1, sn_p2, sn_p3, sn_p4;
 wire [31:0] sn_j1, sn_j2;                    // {ry, rx, ly, lx}, centro 0x80
 wire        ps2_new;
 wire [7:0]  ps2_code;
+wire        mouse_valid, mouse_ready;
+wire [2:0]  mouse_btn;
+wire signed [8:0] mouse_dx, mouse_dy;
+wire signed [4:0] mouse_dz;
+
+// recorrido acumulado del raton, limitado a -128..+127 (boton derecho: a cero)
+reg  [7:0]  mouse_x = 8'd0, mouse_y = 8'd0, mouse_w = 8'd0;
+reg  [2:0]  mouse_b = 3'd0;
+
+function [7:0] mouse_add(input [7:0] acc, input signed [8:0] d);
+    reg signed [9:0] s;
+    begin
+        s = $signed(acc) + d;
+        mouse_add = (s > 10'sd127) ? 8'h7F : (s < -10'sd128) ? 8'h80 : s[7:0];
+    end
+endfunction
+
+always @(posedge clk_sys48) begin
+    if (!pad48 || !mouse_ready) begin
+        mouse_x <= 8'd0; mouse_y <= 8'd0; mouse_w <= 8'd0; mouse_b <= 3'd0;
+    end else if (mouse_valid) begin
+        mouse_b <= mouse_btn;
+        mouse_x <= mouse_btn[1] ? 8'd0 : mouse_add(mouse_x, mouse_dx);
+        mouse_y <= mouse_btn[1] ? 8'd0 : mouse_add(mouse_y, mouse_dy);
+        mouse_w <= mouse_btn[1] ? 8'd0 : mouse_add(mouse_w, mouse_dz);
+    end
+    mouse48 <= {4'd0, pad48 & mouse_ready, mouse_b, mouse_w, mouse_y, mouse_x};
+end
 
 // sticks PSX a {y, x} con signo y arriba positivo, como los de N64
 function [15:0] psx_stick(input [15:0] yx);
@@ -764,12 +796,12 @@ openFPGA_Pocket_Analogizer #(
     .o_stb             ( ),
     .o_ps2_code_new    ( ps2_new ),
     .o_ps2_code        ( ps2_code ),
-    .o_mouse_valid     ( ),
-    .o_mouse_btn       ( ),
-    .o_mouse_dx        ( ),
-    .o_mouse_dy        ( ),
-    .o_mouse_dz        ( ),
-    .o_mouse_ready     ( )
+    .o_mouse_valid     ( mouse_valid ),
+    .o_mouse_btn       ( mouse_btn ),
+    .o_mouse_dx        ( mouse_dx ),
+    .o_mouse_dy        ( mouse_dy ),
+    .o_mouse_dz        ( mouse_dz ),
+    .o_mouse_ready     ( mouse_ready )
 );
 
 //------------------------------------------------------------------ audio
