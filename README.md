@@ -152,7 +152,9 @@ depend on those of the other tabs**:
 | VIDEO | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL, scandoubler 0, 25, 50 or 75 %, `Video off` |
 | SNAC | none, DB15, NES, SNES, PC Engine (2 and 6 buttons, multitap), DB15 Fast, SNES swap, PlayStation |
 
-Below the two columns you see what will be written, with the switch positions.
+Below the two columns are the path of the file on the SD card
+(`/Assets/jtpatreon/common/crtcfg.bin`) and, on the `SWITCHES` row, the SOG and
+A/B positions this choice needs.
 
 - Changing VIDEO or SNAC changes nothing on JT, and the other way round.
 - Without a `crtcfg.bin`, the tab starts at RGBS with no SNAC, and the file is not
@@ -163,9 +165,9 @@ Below the two columns you see what will be written, with the switch positions.
   SNAC, and the value is only replaced if you save from the JT tab.
 - There is no HQ2x, PS/2, JVS, Nintendo 64, region, player assignment, LCD
   blanking or OSD. The first controller to press a button is player 1.
-- The adapter and its switches are shared by all cores. If JT asks for another
-  position or another pad than the main tab, the screen reminds you
-  (`FOR jtcores: MOVE ...`). It is only a reminder: no setting is changed.
+- The adapter is shared by all cores: before starting a jtcore, set the switches
+  as this tab shows and plug the matching pad. With a PS/2 keyboard or mouse, or
+  N64 pads, selected on the SNAC tab, JT also asks you to unplug them.
 - PlayStation needs a recent jtcore: support arrived in jtframe in October 2025.
 
 ## Testing controllers (PADS)
@@ -429,8 +431,8 @@ publishing the repository.
 
 All in simulation, with Verilator 5:
 
-- **Interface and timings** (`sim/ui/run_ui.sh`): 302 checks, no failures.
-- **Full core** (`sim/run.sh`): 2736 checks, no failures, with the APF bridge
+- **Interface and timings** (`sim/ui/run_ui.sh`): 322 checks, no failures.
+- **Full core** (`sim/run.sh`): 2737 checks, no failures, with the APF bridge
   peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
   the data table and the SNAC module are stand-ins.
 - **PS/2 mouse** (`sim/mouse/run.sh`): 126 checks, no failures, with the real SNAC

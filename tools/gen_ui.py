@@ -367,7 +367,7 @@ TABS = [("VIDEO", 2, "T_VIDEO", 3), ("SNAC", 8, "T_SNAC", 9), ("MAP", 13, "T_MAP
         ("PADS", 27, "T_PADS", 28), ("CRT", 32, "T_CRT", 32), ("JT", 36, "T_JT", 36)]
 
 TITLES = ["VIDEO OUTPUT", "SNAC CONTROLLER", "SNAC TO POCKET PLAYERS", "REGION",
-          "GENERAL SETTINGS", "PAD TEST", "CRT TEST", "JTCORES  crtcfg.bin"]
+          "GENERAL SETTINGS", "PAD TEST", "CRT TEST", "JTCORES"]
 
 VIDEO_MODES = [
     "RGBS", "RGsB  sync on green", "YPbPr component",
@@ -467,8 +467,6 @@ def build_pages():
     s.text(22, 14, "SOG", "GREY")
     s.text(22, 25, "A/B", "GREY")
     s.text(24, 3, "31 kHz needs a VGA capable screen", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
 
     # ---- SNAC
     s = pages[1]
@@ -479,8 +477,6 @@ def build_pages():
         if ab:
             s.text(row, AB_COL + 1, ab, {"A": "GREY", "B": "AMB", "?": "LINE"}[ab])
     s.text(26, 3, "A/B = slide switch on the adapter", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
 
     # ---- ASIGNACION
     s = pages[2]
@@ -496,8 +492,6 @@ def build_pages():
             else:
                 s.glyph(row, SLOT_COLS[k], "DOT", "LINE")
     s.text(23, 3, "Number = SNAC port of that player", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
 
     # ---- REGION
     s = pages[3]
@@ -509,8 +503,6 @@ def build_pages():
     s.block(22, 3, "T_REGION", "CYAN")
     s.text(22, 6, "Used by the cores that support", "GREY")
     s.text(23, 6, "region selection.", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
 
     # ---- GENERAL
     s = pages[4]
@@ -523,8 +515,6 @@ def build_pages():
     s.text(18, 5, " SWITCHES FOR YOUR SETTINGS ", "CYAN")
     s.text(20, 5, "SOG", "GREY")
     s.text(22, 5, "A/B", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "switch"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
 
     # ---- PAD TEST
     s = pages[5]
@@ -534,7 +524,7 @@ def build_pages():
         s.frame(r0, c0, r0 + 7, c0 + 17)
         for rr, cc, name in PAD_CELLS:
             s.set(r0 + rr, c0 + cc, NAMES[name[0]][name[1]], "LINE")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "start the test"), (["KEY_SEL"], "file")])
+    help_keys(s, [(["BTN_A"], "start the test")])
 
     # ---- CRT TEST
     s = pages[6]
@@ -558,9 +548,8 @@ JT_VIDEO = ["RGBS", "RGsB", "YPbPr", "Y/C NTSC", "Y/C PAL",
 JT_SNAC = ["None", "DB15", "NES", "SNES", "PCE 2 buttons",
            "PCE 6 buttons", "PCE Multitap", "DB15 Fast", "SNES swap", "PlayStation"]
 JT_ROW0 = 9                  # fila de la primera opcion
-JT_RV, JT_RS = 21, 22        # lo que se grabara: video y SNAC
-JT_N1, JT_N2 = 23, 24        # notas
-JT_COL = 9                   # columna de los nombres de lo que se grabara
+JT_PATH = "/Assets/jtpatreon/common/crtcfg.bin"
+JT_NOTE = 24                 # aviso: desenchufar PS/2 o N64
 
 
 def build_jt_page():
@@ -572,13 +561,10 @@ def build_jt_page():
         assert len(names) == 10 and max(map(len, names)) <= 14
         for n, label in enumerate(names):
             s.text(JT_ROW0 + n, col, label)
-    s.text(19, 3, "Separate from analogizer.bin", "GREY")
-    s.text(20, 3, "WRITTEN FOR THE JTCORES:", "AMB")
-    s.text(JT_RV, 3, "Video", "CYAN")
-    s.text(JT_RS, 3, "SNAC", "CYAN")
-    s.text(26, 2, "jtcores: 1st pad to press is player 1", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
-                  (["KEY_SEL"], "file")])
+    s.text(20, 3, JT_PATH, "GREY")
+    s.text(22, 3, "SWITCHES", "AMB")
+    s.text(22, 14, "SOG", "GREY")
+    s.text(22, 25, "A/B", "GREY")
     return s
 
 
@@ -796,9 +782,8 @@ def write_package():
     lines.append(f"    localparam [17:0] PAPER666 = 18'h{r << 12 | gr << 6 | b:05X};")
     for name, row, _ in INFO_ROWS:
         lines.append(f"    localparam [4:0] INFO_{name} = 5'd{row};")
-    for name, val in (("ROW0", JT_ROW0), ("RV", JT_RV), ("RS", JT_RS), ("N1", JT_N1), ("N2", JT_N2)):
+    for name, val in (("ROW0", JT_ROW0), ("NOTE", JT_NOTE)):
         lines.append(f"    localparam [4:0] JTP_{name} = 5'd{val};")
-    lines.append(f"    localparam [5:0] JTP_COL = 6'd{JT_COL};")
     lines.append(f"    localparam [4:0] INFO_DIRTY = 5'd{INFO_DIRTY_ROW};")
     lines.append(f"    localparam [5:0] INFO_COL = 6'd{INFO_COL};")
     lines.append(f"    localparam [5:0] SOG_COL = 6'd{SOG_COL};")

@@ -199,10 +199,6 @@ module ui_view
     localparam [8*38-1:0] T_DIS    = "DISABLED (not used)                   ";
     localparam [8*38-1:0] T_JPS2   = "UNPLUG PS/2 KBD/MOUSE FOR jtcores     ";
     localparam [8*38-1:0] T_JN64   = "UNPLUG THE N64 PADS FOR jtcores       ";
-    localparam [8*38-1:0] T_JSWAP  = "OTHER SNAC PAD: SWAP IT FOR jtcores   ";
-    localparam [8*38-1:0] T_JSOG   = "FOR jtcores: MOVE THE SOG SWITCH      ";
-    localparam [8*38-1:0] T_JAB    = "FOR jtcores: MOVE THE A/B SWITCH      ";
-    localparam [8*38-1:0] T_JBOTH  = "FOR jtcores: MOVE SOG AND A/B         ";
     localparam [8*38-1:0] T_JVOFF  = "Video off                             ";
     localparam [8*38-1:0] T_NOJT   = "Not found: save it in the JT tab      ";
     localparam [8*38-1:0] T_JTSEEN = "crtcfg.bin found: see the JT tab      ";
@@ -341,14 +337,6 @@ module ui_view
         end else if (page == PG_PAD && row == 5'd8 && col >= 6'd8 && col <= 6'd32) begin
             copy = 1'b1; cp_page = {2'd0, PG_SNAC};
             cp_row = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
-        end else if (page == PG_JT && row == JTP_RV && jt_video <= 4'd8 &&
-                     col >= JTP_COL && col < JTP_COL + 6'd19) begin
-            copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
-            cp_row = item_row(PG_VIDEO, {1'b0, jt_video}); cp_col = col - (JTP_COL - 6'd5);
-        end else if (page == PG_JT && row == JTP_RS &&
-                     col >= JTP_COL && col < JTP_COL + 6'd23) begin
-            copy = 1'b1; cp_page = {2'd0, PG_SNAC};
-            cp_row = item_row(PG_SNAC, jt_sidx(jt_snac)); cp_col = col - (JTP_COL - 6'd5);
         end else if (page == PG_VTEST && row == 5'd20 && out_on &&
                      col >= 6'd11 && col <= 6'd33) begin
             copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
@@ -478,23 +466,9 @@ module ui_view
     //------------------------------------------------- pestana JT: notas
     wire       m_ps2   = (snac >= 5'h0C) && (snac <= 5'h0F);
     wire       m_n64   = (snac == 5'h15);
-    wire [4:0] m_equiv = jt_equiv(snac);              // el mismo mando en jtframe
     wire       jv_sog  = (jt_video == 4'd1) || (jt_video == 4'd2);
-    wire       mv_sog  = (video == 4'd1) || (video == 4'd2);
-    wire       d_sog   = ena && (jt_video != JV_OFF) && (jv_sog != mv_sog);
-    wire       d_ab    = ena && (ab_of(snac) == 2'd1 || ab_of(snac) == 2'd2) &&
-                         (ab_of(jt_snac) != 2'd0) && (ab_of(jt_snac) != ab_of(snac));
-
-    reg [8*38-1:0] jt_note;
-    reg            jt_has;
-    always @(*) begin
-        // PS/2 y N64 estan enchufados elija lo que se elija para los jtcores
-        jt_has = 1'b1; jt_note = T_JPS2;
-        if (ena && m_ps2)                                                jt_note = T_JPS2;
-        else if (ena && m_n64)                                           jt_note = T_JN64;
-        else if (ena && snac != 5'd0 && jt_snac != 5'd0 && jt_snac != m_equiv) jt_note = T_JSWAP;
-        else                                                             jt_has = 1'b0;
-    end
+    // PS/2 y N64 estan enchufados elija lo que se elija para los jtcores
+    wire       jt_warn = ena && (m_ps2 || m_n64);
 
     //------------------------------------------------- linea de estado: bytes
     wire [5:0] hx = col_q - 6'd31;                        // 0..7
@@ -695,38 +669,21 @@ module ui_view
             end
 
             case (page_q)
-                PG_VIDEO: if (row_q == 5'd22) begin
-                    if (col_q >= 6'd18 && col_q <= 6'd22) begin
-                        ti = col_q - 6'd18; {pal, ch} = sog_chip(ti[2:0], sog_file);
-                    end
-                    if (col_q >= 6'd29 && col_q <= 6'd32) begin
-                        ti = col_q - 6'd29; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
-                    end
-                end
-
-                PG_JT: begin
-                    if (row_q == JTP_RV) begin
-                        if (jt_video == JV_OFF) begin
-                            if (col_q >= JTP_COL && col_q < JTP_COL + 6'd12) begin
-                                ti = col_q - JTP_COL; ch = txt(T_JVOFF, ti); pal = PL_TXT;
-                            end
-                        end else if (col_q >= 6'd31 && col_q <= 6'd35) begin
-                            ti = col_q - 6'd31; {pal, ch} = sog_chip(ti[2:0], jv_sog);
+                PG_VIDEO, PG_JT: begin
+                    if (row_q == 5'd22) begin
+                        if (col_q >= 6'd18 && col_q <= 6'd22 &&
+                            !(jt_tab && jt_video == JV_OFF)) begin
+                            ti = col_q - 6'd18;
+                            {pal, ch} = sog_chip(ti[2:0], jt_tab ? jv_sog : sog_file);
+                        end
+                        if (col_q >= 6'd29 && col_q <= 6'd32) begin
+                            ti = col_q - 6'd29;
+                            {pal, ch} = ab_graphic(ti[1:0], ab_of(jt_tab ? jt_snac : snac));
                         end
                     end
-                    if (row_q == JTP_RS && ab_of(jt_snac) != 2'd0 &&
-                        col_q >= 6'd33 && col_q <= 6'd36) begin
-                        ti = col_q - 6'd33; {pal, ch} = ab_graphic(ti[1:0], ab_of(jt_snac));
-                    end
-                    if (col_q >= 6'd2 && col_q <= 6'd37) begin
-                        ti = col_q - 6'd2;
-                        if (row_q == JTP_N1 && jt_has) begin
-                            ch = txt(jt_note, ti); pal = PL_AMB;
-                        end
-                        if (row_q == JTP_N2 && (d_sog || d_ab)) begin
-                            ch = txt((d_sog && d_ab) ? T_JBOTH : d_sog ? T_JSOG : T_JAB, ti);
-                            pal = PL_RED;
-                        end
+                    if (jt_tab && row_q == JTP_NOTE && jt_warn &&
+                        col_q >= 6'd2 && col_q <= 6'd37) begin
+                        ti = col_q - 6'd2; ch = txt(m_ps2 ? T_JPS2 : T_JN64, ti); pal = PL_AMB;
                     end
                 end
 

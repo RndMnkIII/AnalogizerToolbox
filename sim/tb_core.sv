@@ -883,8 +883,11 @@ module tb_core;
         n_open = 0; n_write = 0; save_and_serve;
         check(n_open == 1 && n_write == 1 && !jexists, "START en VIDEO solo graba analogizer.bin");
         press(K_L1); #600_000;
-        check(`PAGE == 7 && has(7, "JTCORES  crtcfg.bin"), "pestana JT");
-        check(has(21, "RGBS") && has(22, "None"), "valores propios, no los de VIDEO y SNAC");
+        check(`PAGE == 7 && has(7, "JTCORES") && !has(7, "crtcfg"), "pestana JT");
+        check(dut.u_ui.u_menu.jt_vsel == 0 && dut.u_ui.u_menu.jt_ssel == 0,
+              "valores propios, no los de VIDEO y SNAC");
+        check(has(20, "/Assets/jtpatreon/common/crtcfg.bin") && has(22, "OFF") && !has(27, "save"),
+              "ruta a la vista y sin ayuda generica");
         check(has(28, "NO crtcfg.bin: START") && has(28, "82000000"), "estado y bytes sin crtcfg.bin");
         n_open = 0; n_write = 0; save_and_serve;
         check(n_open == 1 && n_write == 1 && jt_be(0) === 32'h8200_0000, "START en JT crea solo crtcfg.bin");
@@ -896,7 +899,7 @@ module tb_core;
         check(has(28, "SAVED OK - YOU CAN QUIT"), "guardado");
         press(K_DOWN); press(K_A);                       // video: RGBS
         press_n(K_DOWN, 13); press(K_A); #600_000;       // SNAC: SNES
-        check(has(23, "OTHER SNAC PAD") && has(24, "MOVE SOG AND A/B"), "avisos");
+        check(has(22, "OFF") && cell_char(22, 30) === 8'hA1, "interruptores: SOG off, A/B en A");
         capture("04_jtcores");
         inj_open_jt = 3; save_and_serve; inj_open_jt = -1;
         check(has(28, "ERROR 3 ON crtcfg.bin") && jt_be(0) === 32'hA081_0000, "falla crtcfg.bin");

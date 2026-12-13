@@ -44,6 +44,17 @@ static bool has(int row, const char* s) {
     return line.find(s) != std::string::npos;
 }
 
+// fila de interruptores (VIDEO y JT): SOG "ON", "OFF" o "" y A/B 'A', 'B' o '-'
+static bool switches(const char* sog, char ab) {
+    run(3000);
+    auto cell = [](int c) { t->d_taddr = 22 * 40 + c; t->eval(); return (int)t->d_tch; };
+    std::string s;
+    for (int c = 18; c <= 22; c++) { int ch = cell(c); if (ch >= 'A' && ch <= 'Z') s += (char)ch; }
+    int l = cell(30), r = cell(31);
+    char pos = (l == 0xA1 && r == 0xA2) ? 'A' : (l == 0xA0 && r == 0xA3) ? 'B' : '-';
+    return s == sog && pos == ab;
+}
+
 enum { UP = 0, DOWN, LEFT, RIGHT, KA, KB, KX, KY, L1, R1, SEL = 14, START = 15 };
 static void press(int k, int with = -1) {
     if (with >= 0) { t->keys = 1 << with; run(20); }
@@ -436,20 +447,24 @@ int main(int argc, char** argv) {
         press(KA);
         CHECK(has(28, "FILE LOADED"), "en las pestanas de analogizer.bin no se menciona crtcfg.bin");
         press(L1);
-        CHECK(t->d_page == 7 && t->d_cur == 0 && has(7, "JTCORES  crtcfg.bin"), "pestana JT %d", t->d_page);
+        CHECK(t->d_page == 7 && t->d_cur == 0 && has(7, "JTCORES") && !has(7, "crtcfg"), "pestana JT %d", t->d_page);
         CHECK(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
-        CHECK(has(19, "Separate from analogizer.bin") && has(9, "RGBS") && !has(9, "Same as"), "opciones");
-        CHECK(has(21, "RGBS") && has(22, "None"), "lo que se grabara");
-        CHECK(!has(23, "jtcores") && has(24, "FOR jtcores: MOVE THE SOG SWITCH"), "aviso frente a YPbPr");
+        CHECK(has(20, "/Assets/jtpatreon/common/crtcfg.bin") && has(9, "RGBS") && !has(9, "Same as"),
+              "ruta y opciones");
+        CHECK(has(22, "SWITCHES") && switches("OFF", '-'), "interruptores de RGBS sin SNAC");
+        CHECK(!has(19, "analogizer") && !has(21, "Video") && !has(24, "jtcores") && !has(26, "jtcores") &&
+              !has(27, "save") && !has(27, "tabs"), "sin texto de mas");
         CHECK(has(28, "82000000"), "bytes de crtcfg.bin en la linea de estado");
         capture("28_jt_inicial");
         for (int v = 9; v >= 0; v--) {
             to(v); press(KA);
             CHECK(t->d_jt == v_ref[v], "opcion video %d: %08x", v, t->d_jt);
+            CHECK(switches(v == 1 || v == 2 ? "ON" : v == 9 ? "" : "OFF", '-'), "SOG del video %d", v);
         }
         for (int i = 9; i >= 0; i--) {
             to(10 + i); press(KA);
             CHECK(t->d_jt == (0x82000000u | (s_code[i] << 12)), "opcion SNAC %d: %08x", i, t->d_jt);
+            CHECK(switches("OFF", i == 0 ? '-' : i == 9 ? 'B' : 'A'), "A/B del SNAC %d", i);
         }
         CHECK(t->d_composed == w, "analogizer.bin no cambia: %08x", t->d_composed);
         press(DOWN); press(DOWN);
@@ -497,7 +512,7 @@ int main(int argc, char** argv) {
         capture("30_resumen_jt");
         press(KA); CHECK(has(28, "FILE LOADED"), "estado con los dos ficheros");
         press(L1);
-        CHECK(has(23, "OTHER SNAC PAD: SWAP IT") && has(24, "FOR jtcores: MOVE SOG AND A/B"), "avisos");
+        CHECK(switches("OFF", 'A') && !has(24, "jtcores"), "interruptores de RGBS + SNES");
         capture("29_jt_distinto");
 
         // valor que no escribe ninguna herramienta: solo se toca desde JT
@@ -527,13 +542,13 @@ int main(int argc, char** argv) {
 
         // notas
         start(word(0, 0x15), 0, 0); press(KA); press(L1);
-        CHECK(has(23, "UNPLUG THE N64 PADS FOR jtcores"), "N64");
+        CHECK(has(24, "UNPLUG THE N64 PADS FOR jtcores"), "N64");
         start(word(0, 0x0C), 0, 0); press(KA); press(L1);
-        CHECK(has(23, "UNPLUG PS/2 KBD/MOUSE FOR jtcores"), "PS/2");
+        CHECK(has(24, "UNPLUG PS/2 KBD/MOUSE FOR jtcores"), "PS/2");
         capture("31_jt_ps2");
         start(word(0, 1), 0, 0); press(KA); press(L1);
-        CHECK(!has(23, "jtcores") && !has(24, "FOR jtcores"), "DB15 y None: sin avisos");
-        to(13); press(KA); CHECK(has(23, "OTHER SNAC PAD: SWAP IT"), "otro mando");
+        CHECK(!has(24, "jtcores"), "DB15: sin avisos");
+        to(13); press(KA); CHECK(!has(24, "jtcores") && switches("OFF", 'A'), "otro mando: sin avisos");
 
         // error al grabar el segundo fichero: el primero queda grabado
         start(word(0, 3), 0, 0); press(KA);

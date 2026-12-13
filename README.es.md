@@ -151,8 +151,9 @@ los de las otras pestañas**:
 | VIDEO | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL, scandoubler 0, 25, 50 o 75 %, `Video off` |
 | SNAC | ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES swap, PlayStation |
 
-Debajo de las dos columnas se ve lo que se grabará, con la posición de los
-interruptores.
+Debajo de las dos columnas aparecen la ruta del archivo en la tarjeta SD
+(`/Assets/jtpatreon/common/crtcfg.bin`) y, en la fila `SWITCHES`, las posiciones
+de SOG y A/B que necesita lo que has elegido.
 
 - Cambiar algo en VIDEO o SNAC no cambia nada en JT, ni al revés.
 - Sin `crtcfg.bin`, la pestaña empieza en RGBS y sin SNAC, y el archivo no se
@@ -163,9 +164,10 @@ interruptores.
   sin SNAC, y solo se sustituye si grabas desde la pestaña JT.
 - No hay HQ2x, PS/2, JVS, Nintendo 64, región, asignación de jugadores, apagado
   del LCD ni OSD. El primer mando que se pulsa es el jugador 1.
-- El adaptador y sus interruptores son los mismos para todos los cores. Si JT
-  pide otra posición u otro mando que la pestaña principal, la pantalla lo
-  recuerda (`FOR jtcores: MOVE ...`). Es solo un aviso: no cambia ningún ajuste.
+- El adaptador es el mismo para todos los cores: antes de arrancar un jtcore, pon
+  los interruptores como indica esta pestaña y conecta el mando que corresponda.
+  Si en la pestaña SNAC tienes teclado o ratón PS/2, o mandos de N64, JT pide
+  además que los desenchufes.
 - PlayStation necesita un jtcore reciente: el soporte entró en jtframe en octubre
   de 2025.
 
@@ -430,8 +432,8 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 302 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 2736 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 322 comprobaciones sin fallos.
+- **Core completo** (`sim/run.sh`): 2737 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
