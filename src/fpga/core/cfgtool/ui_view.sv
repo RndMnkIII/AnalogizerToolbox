@@ -6,7 +6,8 @@
 // completo son 1200 ciclos (0,2 ms), no hace falta redibujar solo lo que cambia.
 //
 // Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..12 avisos,
-// 13 prueba de la GunCon (sus valores los pone gun_test.sv).
+// 13 prueba de la GunCon (sus valores los pone gun_test.sv), 14 resumen del
+// fichero y 15 resumen cuando el fichero no existe.
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -32,6 +33,9 @@ module ui_view
     input  wire [31:0] composed,
     input  wire [3:0]  msg,
     input  wire [2:0]  err_code,
+    input  wire        info_on,       // resumen de analogizer.bin
+    input  wire        disk_ok,
+    input  wire [31:0] disk_word,
     input  wire        pad_on,
     input  wire        vt_on,
     input  wire [3:0]  vt_video,
@@ -77,7 +81,7 @@ module ui_view
     localparam [3:0] ROM_MSG = 4'd7;
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
                      NT_SOG = 3'd4, NT_GUN = 3'd5;
-    localparam [3:0] ROM_GUN = 4'd13;
+    localparam [3:0] ROM_GUN = 4'd13, ROM_INFO = 4'd14, ROM_NOFILE = 4'd15;
     localparam [3:0] NONE = 4'hF;
     localparam [4:0] STATUS_ROW = 5'd28;
 
@@ -179,6 +183,10 @@ module ui_view
     localparam [8*38-1:0] T_PS2M   = "KEY     MOUSE X     Y     W      L M R";
     localparam [8*38-1:0] T_PS2N   = "KEY     MOUSE -- (plug it in any time)";
     localparam [8*38-1:0] T_DOCS   = "(JVS: see the adapter documentation)  ";
+    localparam [8*38-1:0] T_DIRTY  = "THE MENU HAS CHANGES NOT SAVED YET    ";
+    localparam [8*38-1:0] T_UNK    = "UNKNOWN (0x??)                        ";
+    localparam [8*38-1:0] T_ENA    = "ENABLED                               ";
+    localparam [8*38-1:0] T_DIS    = "DISABLED (not used)                   ";
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
                           TM2 = "NTSC 480i 59.99Hz", TM3 = "PAL  288p 50.08Hz",
@@ -220,7 +228,7 @@ module ui_view
     endfunction
 
     //----------------------------------------------------------- etapa 0: ROM
-    (* romstyle = "M10K" *) reg [15:0] pages [0:14*2048-1];
+    (* romstyle = "M10K" *) reg [15:0] pages [0:16*2048-1];
     initial $readmemh(PAGES_FILE, pages);
 
     reg [5:0]  col = 6'd0;
@@ -228,6 +236,15 @@ module ui_view
     reg [10:0] cell_i = 11'd0;
 
     wire [5:0] sn_now = snac_index(snac);
+
+    // campos del fichero, para el resumen
+    wire [4:0] f_snac   = disk_word[4:0];
+    wire       f_ena    = disk_word[5];
+    wire [3:0] f_asg    = disk_word[9:6];
+    wire [3:0] f_video  = disk_word[13:10];
+    wire [2:0] f_region = disk_word[18:16];
+    wire [5:0] f_sn     = snac_index(f_snac);
+    wire       info_fields = info_on && disk_ok && f_ena;
     wire       in_box = (notice != NT_NONE) && (row >= NT_R0) && (row <= NT_R1) &&
                         (col >= NT_C0) && (col <= NT_C1);
 
@@ -252,6 +269,28 @@ module ui_view
             end
         end else if (gun_on) begin
             copy = 1'b0;                              // pantalla entera aparte
+        end else if (info_on) begin
+            // los nombres salen de las listas de cada pestana (columna 5)
+            cp_col = col - (INFO_COL - 6'd5);
+            if (info_fields && col >= INFO_COL) begin
+                if (row == INFO_VIDEO && f_video <= 4'd9 && col < INFO_COL + 6'd19) begin
+                    copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+                    cp_row = item_row(PG_VIDEO, {1'b0, f_video});
+                end
+                if (row == INFO_SNAC && f_sn[5] && col < INFO_COL + 6'd23) begin
+                    copy = 1'b1; cp_page = {1'b0, PG_SNAC};
+                    cp_row = item_row(PG_SNAC, f_sn[4:0]);
+                end
+                if (row == INFO_PLAYERS && f_snac != 5'd0 && f_asg <= 4'd5 &&
+                    col < INFO_COL + 6'd18) begin
+                    copy = 1'b1; cp_page = {1'b0, PG_ASSIGN};
+                    cp_row = item_row(PG_ASSIGN, {1'b0, f_asg});
+                end
+                if (row == INFO_REGION && f_region <= 3'd5 && col < INFO_COL + 6'd23) begin
+                    copy = 1'b1; cp_page = {1'b0, PG_REGION};
+                    cp_row = item_row(PG_REGION, {2'd0, f_region});
+                end
+            end
         end else if (row == STATUS_ROW) begin
             if (col >= 6'd1 && col <= 6'd28) begin
                 copy = 1'b1; cp_page = ROM_MSG; cp_row = {1'b0, msg}; cp_col = col - 6'd1;
@@ -266,8 +305,10 @@ module ui_view
         end
     end
     wire [10:0] cp_cell  = ({6'd0, cp_row} << 5) + ({6'd0, cp_row} << 3) + {5'd0, cp_col};
-    wire [14:0] rom_addr = copy   ? {cp_page, cp_cell} :
-                           gun_on ? {ROM_GUN, cell_i}  : {1'b0, page, cell_i};
+    wire [14:0] rom_addr = copy    ? {cp_page, cp_cell} :
+                           gun_on  ? {ROM_GUN, cell_i}  :
+                           info_on ? {disk_ok ? ROM_INFO : ROM_NOFILE, cell_i} :
+                                     {1'b0, page, cell_i};
 
     reg [15:0] q;
     reg [5:0]  col_q;
@@ -276,6 +317,7 @@ module ui_view
     reg [2:0]  page_q;
     reg        box_q;
     reg        gun_q;
+    reg        info_q;
     reg        valid_q = 1'b0;
 
     always @(posedge clk) begin
@@ -286,6 +328,7 @@ module ui_view
         page_q  <= page;
         box_q   <= in_box;
         gun_q   <= gun_on;
+        info_q  <= info_on;
         valid_q <= 1'b1;
 
         if (col == 6'd39) begin
@@ -388,6 +431,30 @@ module ui_view
         endcase
     end
 
+    //------------------------------------------------- resumen: valores
+    wire [5:0] vi    = col_q - INFO_COL;                  // columna dentro del valor
+    wire       f_sog = (f_video == 4'd1) || (f_video == 4'd2);
+    wire       f_dirty = disk_ok && (composed != disk_word);
+
+    // valor que no esta en las listas: "UNKNOWN (0xNN)"
+    reg        unk;
+    reg  [7:0] unk_v;
+    always @(*) begin
+        unk = 1'b0; unk_v = 8'd0;
+        case (row_q)
+            INFO_VIDEO:   begin unk = f_video > 4'd9;  unk_v = {4'd0, f_video}; end
+            INFO_SNAC:    begin unk = !f_sn[5];        unk_v = {3'd0, f_snac};  end
+            INFO_PLAYERS: begin unk = f_snac != 5'd0 && f_asg > 4'd5; unk_v = {4'd0, f_asg}; end
+            INFO_REGION:  begin unk = f_region > 3'd5; unk_v = {5'd0, f_region}; end
+            default: ;
+        endcase
+    end
+
+    // "xx xx xx xx": los 4 bytes en el orden del fichero
+    wire [1:0] fb_n    = (vi < 6'd3) ? 2'd0 : (vi < 6'd6) ? 2'd1 : (vi < 6'd9) ? 2'd2 : 2'd3;
+    wire [5:0] fb_pos  = vi - {3'd0, fb_n, 1'b0} - {4'd0, fb_n};      // vi - 3*n
+    wire [7:0] fb_byte = disk_word[{fb_n, 3'd0} +: 8];
+
     //---------------------------------------------------------------- mezcla
     wire [7:0] sec_t = (sec_left >= 4'd10) ? "1" : " ";
     wire [7:0] sec_u = 8'h30 + {4'd0, (sec_left >= 4'd10) ? sec_left - 4'd10 : sec_left};
@@ -442,6 +509,60 @@ module ui_view
 
         end else if (gun_q) begin
             if (gun_hit) {pal, ch} = gun_cell;
+
+        end else if (info_q) begin
+            //-------------------------------- resumen de analogizer.bin
+            if (disk_ok && col_q >= INFO_COL && col_q <= 6'd37) begin
+                ti = vi;
+                case (row_q)
+                    INFO_EN: begin
+                        ch  = f_ena ? txt(T_ENA, ti) : txt(T_DIS, ti);
+                        pal = f_ena ? PL_AMB : PL_RED;
+                    end
+                    INFO_VIDEO, INFO_SNAC, INFO_PLAYERS, INFO_REGION: begin
+                        if (!f_ena || (row_q == INFO_PLAYERS && f_snac == 5'd0)) begin
+                            ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY;
+                        end else if (unk) begin
+                            ch = txt(T_UNK, ti); pal = PL_RED;
+                            if (vi == 6'd11) ch = hexc(unk_v[7:4]);
+                            if (vi == 6'd12) ch = hexc(unk_v[3:0]);
+                        end
+                    end
+                    INFO_SOG: begin
+                        if (!f_ena) begin ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY; end
+                        else if (vi <= 6'd4) {pal, ch} = sog_chip(vi[2:0], f_sog);
+                    end
+                    INFO_AB: begin
+                        if (!f_ena || ab_of(f_snac) == 2'd0) begin
+                            ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY;
+                        end else if (vi <= 6'd3) begin
+                            {pal, ch} = ab_graphic(vi[1:0], ab_of(f_snac));
+                        end
+                    end
+                    INFO_LCD, INFO_OSD: begin
+                        if (!f_ena) begin
+                            ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY;
+                        end else begin
+                            if ((row_q == INFO_LCD) ? !disk_word[14] : disk_word[15])
+                                ch = (vi == 6'd0) ? "O" : (vi == 6'd1) ? "N" : " ";
+                            else
+                                ch = (vi == 6'd0) ? "O" : (vi <= 6'd2) ? "F" : " ";
+                            pal = PL_TXT;
+                        end
+                    end
+                    INFO_BYTES: begin
+                        if (vi <= 6'd10) begin
+                            ch  = (fb_pos == 6'd0) ? hexc(fb_byte[7:4]) :
+                                  (fb_pos == 6'd1) ? hexc(fb_byte[3:0]) : 8'h20;
+                            pal = PL_GREY;
+                        end
+                    end
+                    default: ;
+                endcase
+            end
+            if (row_q == INFO_DIRTY && f_dirty && col_q >= 6'd3 && col_q <= 6'd36) begin
+                ti = col_q - 6'd3; ch = txt(T_DIRTY, ti); pal = PL_AMB;
+            end
 
         end else begin
             //-------------------------------- cursor de las listas

@@ -33,6 +33,17 @@ static void tick() {
 }
 static void run(long n) { while (n--) tick(); }
 
+// hay ese texto en la fila 'row' de la Text RAM
+static bool has(int row, const char* s) {
+    run(3000);                                    // ui_view repinta todo en 1200 ciclos
+    std::string line;
+    for (int c = 0; c < 40; c++) {
+        t->d_taddr = row * 40 + c; t->eval();
+        line += (t->d_tch >= 0x20 && t->d_tch < 0x7F) ? (char)t->d_tch : '.';
+    }
+    return line.find(s) != std::string::npos;
+}
+
 enum { UP = 0, DOWN, LEFT, RIGHT, KA, KB, KX, KY, L1, R1, SEL = 14, START = 15 };
 static void press(int k, int with = -1) {
     if (with >= 0) { t->keys = 1 << with; run(20); }
@@ -177,7 +188,38 @@ int main(int argc, char** argv) {
     CHECK(t->d_cur == 0 && t->d_notice == 0 && t->d_composed == word, "la pulsacion llega al menu: %08x", t->d_composed);
 
     CHECK(t->d_composed == word, "palabra al cargar %08x", t->d_composed);
+    // tras la bienvenida, el resumen de lo que hay en el fichero
+    CHECK(t->d_info && t->d_disk_ok, "sin resumen al arrancar");
+    CHECK(has(4, "YOUR analogizer.bin"), "titulo del resumen");
+    CHECK(has(9, "Analogizer") && has(9, "ENABLED"), "resumen: activado");
+    CHECK(has(11, "YPbPr component"), "resumen: video");
+    CHECK(has(12, "ON"), "resumen: SOG");
+    CHECK(has(13, "Nintendo 64, up to 4"), "resumen: SNAC");
+    CHECK(has(16, "Ports 1,2 to P1,P2"), "resumen: jugadores");
+    CHECK(has(17, "Auto detect, else NTSC"), "resumen: region");
+    CHECK(has(19, "Pocket LCD") && has(19, "ON"), "resumen: LCD");
+    CHECK(has(20, "OFF"), "resumen: OSD");
+    CHECK(has(22, "B5 08 00 00"), "resumen: bytes");
+    CHECK(!has(24, "NOT SAVED"), "resumen: cambios pendientes sin haberlos");
+    capture("00b_resumen");
+    press(KX); CHECK(!t->d_info && t->d_page == 0 && t->d_cur == 0 && t->d_composed == word,
+                     "un boton cierra el resumen sin hacer nada mas");
+    CHECK(has(28, "FILE LOADED"), "estado tras el resumen");
     capture("01_video");
+    press(SEL); CHECK(t->d_info, "SELECT abre el resumen");
+    press(SEL); CHECK(!t->d_info, "y lo cierra");
+    // con cambios sin grabar el resumen sigue enseñando lo de la tarjeta
+    for (int i = 0; i < 5; i++) press(DOWN);
+    press(KA); CHECK(t->d_notice == 4, "aviso SOG al marcar scandoubler");
+    press(KA);
+    press(SEL); CHECK(t->d_info && has(11, "YPbPr component") && has(24, "NOT SAVED"),
+                      "resumen con cambios pendientes");
+    press(START); CHECK(!t->d_info && t->d_msg == 3, "START en el resumen no graba (msg %d)", t->d_msg);
+    for (int i = 0; i < 3; i++) press(UP);
+    press(KA); press(KA);                         // vuelve a YPbPr
+    press(UP); press(UP);
+    CHECK(t->d_cur == 0 && t->d_notice == 0 && t->d_composed == word, "de vuelta: %d %08x",
+          t->d_cur, t->d_composed);
     press(DOWN); press(DOWN); press(DOWN);
     CHECK(t->d_cur == 3, "cursor %d", t->d_cur);
     press(KA);                            // Y/C NTSC: cambia el SOG
@@ -268,6 +310,8 @@ int main(int argc, char** argv) {
     t->file_word = 0x0Eu | (1u << 5) | (0u << 6);
     run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
     press(KA);                                    // salta la bienvenida
+    CHECK(t->d_info && has(13, "PS/2 kbd+mouse, DB15"), "resumen PS/2");
+    press(KA);                                    // y cierra el resumen
     for (int i = 0; i < 5; i++) press(R1);
     CHECK(t->d_page == 5, "pagina PADS (PS/2)");
     press(KA); press(KA); CHECK(t->pad_on && t->snac_sel == 0x0E, "prueba PS/2 en marcha");
@@ -287,6 +331,48 @@ int main(int argc, char** argv) {
     printf("Bienvenida: %.2f s\n", secs);
     CHECK(secs > 2.4 && secs < 2.6, "la bienvenida dura %.2f s", secs);
 
+    // el resumen sin fichero, desactivado y con valores desconocidos
+    {
+        auto start = [](int on_disk, uint32_t w) {
+            t->rst = 1; t->loaded = 0; t->keys = 0; t->on_disk = on_disk; t->file_word = w;
+            run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+            press(KA);                                // salta la bienvenida
+        };
+        start(0, 0);
+        CHECK(t->d_info && !t->d_disk_ok, "resumen sin fichero");
+        CHECK(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the file"),
+              "texto sin fichero");
+        CHECK(!has(24, "NOT SAVED"), "sin fichero no hay 'cambios'");
+        capture("23_resumen_sin_fichero");
+        press(KA); CHECK(!t->d_info && has(28, "NO FILE: PRESS START"), "al menu sin fichero");
+        press(START); run(5000);
+        press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(9, "ENABLED"),
+                          "tras grabar, el resumen ya lee el fichero");
+        start(1, 0);                                  // cuatro ceros
+        CHECK(has(9, "DISABLED"), "resumen desactivado");
+        CHECK(!has(11, "RGBS") && !has(13, "None") && has(22, "00 00 00 00"), "campos sin valor");
+        capture("24_resumen_desactivado");
+        // SNAC 0x07, video 12, region 7, asignacion 9: fuera de las listas
+        start(1, 0x07u | (1u << 5) | (9u << 6) | (12u << 10) | (7u << 16));
+        CHECK(has(11, "UNKNOWN (0x0C)"), "video desconocido");
+        CHECK(has(13, "UNKNOWN (0x07)"), "SNAC desconocido");
+        CHECK(has(16, "UNKNOWN (0x09)"), "asignacion desconocida");
+        CHECK(has(17, "UNKNOWN (0x07)"), "region desconocida");
+        capture("25_resumen_desconocido");
+        // sin mando SNAC no hay jugadores que mostrar; PlayStation pide B
+        start(1, (1u << 5) | (4u << 10) | (4u << 16) | (1u << 14) | (1u << 15));
+        CHECK(has(11, "Y/C PAL") && has(13, "None - Pocket/Dock pads") && has(17, "Force PAL"),
+              "resumen sin SNAC");
+        CHECK(!has(16, "Port"), "jugadores sin SNAC");
+        CHECK(has(19, "OFF") && has(20, "ON"), "LCD y OSD al reves");
+        capture("26_resumen_ycpal");
+        start(1, 0x13u | (1u << 5) | (5u << 6));
+        CHECK(has(13, "PlayStation analog") && has(14, "B") && has(16, "Ports 1-4 to P1-P4"),
+              "resumen PSX");
+        capture("27_resumen_psx");
+        t->on_disk = 1;
+    }
+
     // salida a TV en 60/50 Hz (menu de la Pocket, 0x20000000)
     printf("Salida a TV 60/50 Hz:\n");
     mon_bad = 0;                                  // lo anterior ya se comprobo
@@ -298,6 +384,7 @@ int main(int argc, char** argv) {
         run(50); t->rst = 0; mon_frames = 0; mon_lines = 0;   // el cuadro cortado no cuenta
         run(50); t->loaded = 1; run(3000);
         press(KA);                                    // salta la bienvenida
+        press(KA);                                    // cierra el resumen
     };
     boot(4);                                          // Y/C PAL, en auto
     CHECK(t->d_trun == 3 && t->d_tmode == 0, "Y/C PAL sale a 50 Hz (%d)", t->d_trun);

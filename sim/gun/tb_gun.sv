@@ -181,6 +181,7 @@ module tb_gun;
         repeat (20) @(posedge clk_vid);
         rst = 0;
         frames(2);
+        press(4);                                // cierra el resumen de arranque
 
         $display("== Entrada desde PADS");
         press(2); press(2);                      // izquierda dos veces: CRT, PADS
@@ -398,6 +399,7 @@ module tb_gun;
         $display("== 31 kHz: no se permite");
         rst = 1; file_word = 32'h0000_1431;      // video 5 (31 kHz)
         repeat (20) @(posedge clk_vid); rst = 0; frames(2);
+        press(4);                                // cierra el resumen de arranque
         press(2); press(2); press(7);
         check(u_ui.notice == 3'd5, "aviso con 31 kHz");
         frames(1);

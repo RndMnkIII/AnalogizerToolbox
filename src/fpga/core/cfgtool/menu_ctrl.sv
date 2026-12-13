@@ -3,6 +3,8 @@
 //
 //  * Mantiene los campos de analogizer.bin y los compone como la herramienta
 //    oficial (AnalogizerConfigurator).
+//  * Al arrancar muestra un resumen de lo que hay en el fichero (info_on);
+//    SELECT lo vuelve a abrir desde las pestanas.
 //  * Navegacion por pestanas, pruebas (PADS, CRT y GunCon) y avisos modales.
 //  El dibujo de todo ello esta en ui_view.sv.
 //
@@ -49,6 +51,11 @@ module menu_ctrl
     output wire [31:0] composed,
     output reg  [3:0]  msg,
     output reg  [2:0]  err_code,
+
+    // resumen del fichero
+    output reg         info_on,       // en pantalla
+    output reg         disk_ok,       // existe el fichero en la SD
+    output reg  [31:0] disk_word,     // y esto es lo que contiene
 
     // pruebas
     output reg         pad_on,        // SNAC activo (PADS)
@@ -128,8 +135,6 @@ module menu_ctrl
     wire done_edge = done_sync[2] ^ done_sync[1];
 
     //------------------------------------------------------------------- estado
-    reg        disk_ok = 1'b0;      // existe el fichero en la SD
-    reg [31:0] disk_word = 32'd0;
     reg        saving = 1'b0;
     reg        just_saved = 1'b0;
     reg [1:0]  err_stage = 2'd0;
@@ -154,6 +159,7 @@ module menu_ctrl
         notice = NT_NONE; sog_note = 1'b0; err_code = 3'd0;
         gun_on = 1'b0; gun_arm = 1'b0; gun_clr = 1'b0;
         req_tgl = 1'b0; req_idx = 4'd0; req_data = 32'd0;
+        info_on = 1'b0; disk_ok = 1'b0; disk_word = 32'd0;
     end
 
     // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
@@ -286,10 +292,11 @@ module menu_ctrl
             pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
             kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
             notice <= NT_NONE; sog_note <= 1'b0;
-            gun_on <= 1'b0;
+            gun_on <= 1'b0; info_on <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
-                inited <= 1'b1;
+                inited  <= 1'b1;
+                info_on <= 1'b1;
                 if (on_disk) begin
                     disk_ok    <= 1'b1;
                     disk_word  <= file_word;
@@ -304,6 +311,9 @@ module menu_ctrl
                     boot_ena   <= file_word[5];
                 end
             end
+        end else if (info_on) begin
+            //------------------------------------------ resumen: un boton lo cierra
+            if (press != 16'd0) info_on <= 1'b0;   // sin hacer nada mas
         end else if (notice != NT_NONE) begin
             //------------------------------------------ aviso: solo A (y B)
             if (k_a) begin
@@ -435,6 +445,9 @@ module menu_ctrl
                     just_saved <= 1'b0;
                     err_stage  <= 2'd0;
                 end
+            end else if (k_sel) begin
+                info_on <= 1'b1;
+                armed   <= NONE;
             end else if (page == PG_PAD && k_y && psx_type) begin
                 notice <= NT_GUN;
             end else if (page == PG_VTEST && k_b) begin

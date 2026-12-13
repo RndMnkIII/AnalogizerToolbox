@@ -28,8 +28,15 @@ module tb_ui (
     // ajustes del menu de la Pocket
     input  wire [31:0] b_addr, b_data,
     input  wire        b_wr,
-    output wire [2:0]  d_trun
+    output wire [2:0]  d_trun,
+    // resumen del fichero y lectura de la Text RAM
+    output wire        d_info, d_disk_ok,
+    input  wire [10:0] d_taddr,
+    output wire [7:0]  d_tch
 );
+    assign d_info    = u_ui.u_menu.info_on;
+    assign d_disk_ok = u_ui.u_menu.disk_ok;
+    assign d_tch     = u_ui.u_text.textram[d_taddr][7:0];
     wire [1:0]  opt_tv, opt_std;
     wire        opt_sync, req_tgl;
     wire [3:0]  opt_vs_ntsc, opt_vs_pal, req_idx;

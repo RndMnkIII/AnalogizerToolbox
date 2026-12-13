@@ -7,7 +7,7 @@ paquete SystemVerilog con los codigos y posiciones que usa la logica.
 Salidas (src/fpga/core/cfgtool/):
     data/charrom.hex       256 caracteres 8x8 a 4 bpp
     data/palette.hex       16 paletas x 16 colores RGB666
-    data/pages.hex         14 pantallas de 2048 palabras {0000, pal[3:0], car[7:0]}
+    data/pages.hex         16 pantallas de 2048 palabras {0000, pal[3:0], car[7:0]}
     data/textram_init.hex  pantalla en blanco
     ui_pkg.sv              constantes compartidas con el RTL
 Los colores salen del cartel de Analogizer-FPGA (fondo casi negro, ambar y cian)
@@ -463,7 +463,8 @@ def build_pages():
     s.text(22, 14, "SOG", "GREY")
     s.text(22, 25, "A/B", "GREY")
     s.text(24, 3, "31 kHz needs a VGA capable screen", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
 
     # ---- SNAC
     s = pages[1]
@@ -474,7 +475,8 @@ def build_pages():
         if ab:
             s.text(row, AB_COL + 1, ab, {"A": "GREY", "B": "AMB", "?": "LINE"}[ab])
     s.text(26, 3, "A/B = slide switch on the adapter", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
 
     # ---- ASIGNACION
     s = pages[2]
@@ -490,7 +492,8 @@ def build_pages():
             else:
                 s.glyph(row, SLOT_COLS[k], "DOT", "LINE")
     s.text(23, 3, "Number = SNAC port of that player", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
 
     # ---- REGION
     s = pages[3]
@@ -502,7 +505,8 @@ def build_pages():
     s.block(22, 3, "T_REGION", "CYAN")
     s.text(22, 6, "Used by the cores that support", "GREY")
     s.text(23, 6, "region selection.", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
 
     # ---- GENERAL
     s = pages[4]
@@ -515,7 +519,8 @@ def build_pages():
     s.text(18, 5, " SWITCHES FOR YOUR SETTINGS ", "CYAN")
     s.text(20, 5, "SOG", "GREY")
     s.text(22, 5, "A/B", "GREY")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "switch"), (["KEY_START"], "save")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "switch"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
 
     # ---- PAD TEST
     s = pages[5]
@@ -525,7 +530,7 @@ def build_pages():
         s.frame(r0, c0, r0 + 7, c0 + 17)
         for rr, cc, name in PAD_CELLS:
             s.set(r0 + rr, c0 + cc, NAMES[name[0]][name[1]], "LINE")
-    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "start the test")])
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "start the test"), (["KEY_SEL"], "file")])
 
     # ---- CRT TEST
     s = pages[6]
@@ -633,6 +638,52 @@ def build_notices():
     return [n_snac, n_pad, n_stop, n_sog, n_gun]
 
 
+# ------------------------------------------------- resumen de analogizer.bin
+# fila de cada campo; los valores (col INFO_COL) los pone ui_view.sv
+INFO_ROWS = [("EN", 9, "Analogizer"), ("VIDEO", 11, "Video"), ("SOG", 12, "SOG switch"),
+             ("SNAC", 13, "SNAC"), ("AB", 14, "A/B switch"), ("PLAYERS", 16, "Players"),
+             ("REGION", 17, "Region"), ("LCD", 19, "Pocket LCD"), ("OSD", 20, "Core OSD"),
+             ("BYTES", 22, "File bytes")]
+INFO_COL = 14
+INFO_DIRTY_ROW = 24                        # aviso de cambios sin grabar
+
+
+def info_screen(title, box):
+    s = Screen()
+    s.block(1, 1, "LOGO", "LOGO")
+    s.block(1, 5, "TITLE", "TXT")
+    s.text(1, 27, "CONFIGURATOR", "AMB")
+    s.text(2, 24, "ANALOGUE POCKET", "GREY")
+    s.text(4, 3, title, "AMB")
+    s.text(5, 3, "/Assets/analogizer/common/", "GREY")
+    s.frame(7, 1, 23, 38)
+    s.text(7, 3, f" {box} ", "AMB")
+    s.glyph(26, 3, "BTN_A", "CYAN")
+    s.text(26, 5, "or any button: open the menu")
+    s.glyph(27, 3, "KEY_SEL", "GREY")
+    s.text(27, 5, "in the menu: back to this screen", "GREY")
+    return s
+
+
+def build_info_pages():
+    """Pagina con el contenido del fichero y pagina para cuando no existe."""
+    found = info_screen("YOUR analogizer.bin", "SAVED ON THE SD CARD")
+    for _, row, label in INFO_ROWS:
+        found.text(row, 3, label, "CYAN")
+    none = info_screen("analogizer.bin NOT FOUND", "NOTHING SAVED YET")
+    none.block(9, 4, "BIG_WARN", "AMB")
+    none.text(9, 8, "There are no saved settings")
+    none.text(10, 8, "on this SD card yet.")
+    for row, step, text in ((13, "1", "Press A to open the menu"),
+                            (15, "2", "Choose your settings"),
+                            (17, "3", "Press START to create the file")):
+        none.glyph(row, 4, f"BTN_{step}", "AMB")
+        none.text(row, 6, text)
+    none.text(20, 4, "Nothing is written until you", "GREY")
+    none.text(21, 4, "press START.", "GREY")
+    return [found, none]
+
+
 # ------------------------------------------------------------ prueba GunCon
 def build_gun_page():
     """Parte fija de la pantalla; los valores los escribe gun_test.sv."""
@@ -702,6 +753,10 @@ def write_package():
         lines.append(f"    localparam [3:0] OPT_{name} = 4'd{n};")
     r, gr, b = (v >> 2 for v in PAPER)   # fondo de la prueba tal como sale de la paleta
     lines.append(f"    localparam [17:0] PAPER666 = 18'h{r << 12 | gr << 6 | b:05X};")
+    for name, row, _ in INFO_ROWS:
+        lines.append(f"    localparam [4:0] INFO_{name} = 5'd{row};")
+    lines.append(f"    localparam [4:0] INFO_DIRTY = 5'd{INFO_DIRTY_ROW};")
+    lines.append(f"    localparam [5:0] INFO_COL = 6'd{INFO_COL};")
     lines.append(f"    localparam [5:0] SOG_COL = 6'd{SOG_COL};")
     lines.append(f"    localparam [5:0] AB_COL  = 6'd{AB_COL};")
     lines.append(f"    localparam [4:0] NT_R0 = 5'd{NT_ROWS[0]}, NT_R1 = 5'd{NT_ROWS[1]};")
@@ -764,7 +819,8 @@ def write_package():
 
 def main():
     build_charset()
-    pages = build_pages() + [build_messages()] + build_notices() + [build_gun_page()]
+    pages = (build_pages() + [build_messages()] + build_notices() + [build_gun_page()]
+             + build_info_pages())
     write_charrom()
     write_palette()
     write_pages(pages)

@@ -4,5 +4,6 @@ Creates /Assets/analogizer/common/analogizer.bin.
 
 L,R: change tab    UP,DOWN: move
 A: select          START: save
+SELECT: show the saved settings
 PADS: test the controllers
 CRT: test video modes and timings

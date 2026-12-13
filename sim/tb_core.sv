@@ -144,6 +144,7 @@ module tb_core;
 
     //------------------------------------------------------- "la Pocket"
     reg       persist = 0;
+    reg       ver_resumen = 0;        // 1: boot deja el resumen en pantalla
     reg [31:0] opt_v;
     reg [7:0] fbytes [0:127];
     reg       fexists = 0;
@@ -249,6 +250,8 @@ module tb_core;
             end
             host_cmd(16'h0011, 0, 0);
             #20_000;
+            check(dut.u_ui.u_menu.info_on === 1'b1, "al arrancar no sale el resumen");
+            if (!ver_resumen) press(4);                 // A: al menu
         end
     endtask
 
@@ -486,8 +489,12 @@ module tb_core;
         repeat (5) @(posedge clk_74a);
 
         $display("== 1. Sin fichero: valores por defecto, seleccion y primer guardado");
-        boot;
+        ver_resumen = 1; boot; ver_resumen = 0;
         #600_000;
+        check(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the file"),
+              "resumen sin fichero");
+        capture("00_resumen_sin_fichero");
+        press(K_A); #600_000;
         check(has(28, "NO FILE: PRESS START"), "estado sin fichero");
         check(has(28, "20000000"), "bytes por defecto");
         check(has(7, "VIDEO OUTPUT") && `PAGE == 0 && `CUR == 0, "pestana y cursor iniciales");
@@ -564,7 +571,13 @@ module tb_core;
         $display("== 5. Fichero escrito por la herramienta oficial (todas las opciones)");
         {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 1, 0, 'h13, 5, 4, 5);
         fexists = 1; fsize = 4;
-        power_cycle; #600_000;
+        ver_resumen = 1; power_cycle; ver_resumen = 0; #600_000;
+        check(has(4, "YOUR analogizer.bin") && has(9, "ENABLED"), "resumen del fichero");
+        check(has(11, "Y/C PAL") && has(13, "PlayStation analog"), "resumen: video y SNAC");
+        check(has(16, "Ports 1-4 to P1-P4") && has(17, "Force other"), "resumen: mandos y region");
+        check(has(19, "OFF") && has(20, "OFF") && has(22, "73 51 05 00"), "resumen: LCD, OSD y bytes");
+        capture("00_resumen_con_fichero");
+        press(K_A); #600_000;
         check(has(28, "FILE LOADED"), "cargado");
         check(`WORD === official(1, 1, 0, 'h13, 5, 4, 5), "todas las opciones reflejadas");
         check(dut.analogizer.PALFLAG === 1'b1 && dut.analogizer.analogizer_config[13:10] === 4'd4, "PAL");

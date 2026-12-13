@@ -4,38 +4,101 @@ Crea y modifica `/Assets/analogizer/common/analogizer.bin` desde la propia Pocke
 sin utilidades externas, y permite probar los mandos y la salida de vídeo.
 Sin CPU: todo es SystemVerilog.
 
-## Compilar y empaquetar
+Contenido:
+[instalación](#instalación) ·
+[instrucciones de uso](#instrucciones-de-uso) ·
+[probar mandos](#probar-mandos-pads) ·
+[probar vídeo](#probar-vídeo-crt) ·
+[pistola G-Con45](#probar-la-pistola-g-con45-guncon) ·
+[problemas frecuentes](#problemas-frecuentes) ·
+[para desarrolladores](#para-desarrolladores)
 
-1. Abre `src/fpga/ap_core.qpf` en Quartus y compila. Sale
-   `src/fpga/output_files/ap_core.rbf`.
-2. Empaqueta: `pack.bat` (Windows) o `bash pack.sh` (Linux). Invierte los bits del
-   `.rbf` y genera la carpeta `release/` y un `.zip`.
-3. Copia el contenido de `release/` a la raíz de la SD.
-4. En la Pocket: categoría **Utility**, plataforma **Analogizer Config**.
+## Instalación
 
-## Uso
+1. Necesitas el paquete del core (la carpeta `release/`; cómo generarlo está en
+   [compilar y empaquetar](#compilar-y-empaquetar)).
+2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
+   Comprueba que queda la carpeta `/Assets/analogizer/common/`: ahí se graba el
+   archivo. Si copias a mano y no existe, créala.
+3. En la Pocket: categoría **Utility**, plataforma **Analogizer Config**.
 
-Al arrancar se ve una pantalla de bienvenida (2,5 s; cualquier botón la salta).
+Si ya tenías un `analogizer.bin` (por ejemplo, creado con la herramienta
+oficial), no hace falta borrarlo: el core lo lee y parte de él.
+
+## Instrucciones de uso
+
+Lo normal son cuatro pasos:
+
+1. Abre el core y mira qué hay guardado.
+2. Elige las opciones en las pestañas.
+3. Pulsa **START** para grabar.
+4. Sal con **Analogue → Quit**.
+
+### 1. Al arrancar: lo que hay guardado
+
+Tras la pantalla de bienvenida (2,5 s; cualquier botón la salta) aparece un
+resumen de `analogizer.bin` tal como está en la tarjeta:
+
+| Línea | Qué indica |
+|---|---|
+| `Analogizer` | `ENABLED`, o `DISABLED (not used)` si el archivo lo desactiva |
+| `Video` | Salida de vídeo guardada |
+| `SOG switch` | Posición en la que debe estar el interruptor SOG del adaptador |
+| `SNAC` | Tipo de mando SNAC |
+| `A/B switch` | Posición del interruptor A/B para ese mando |
+| `Players` | Qué puerto SNAC va a cada jugador (`-` sin mando SNAC) |
+| `Region` | Región para los cores que la usan |
+| `Pocket LCD` | Pantalla de la Pocket encendida (`ON`) o apagada |
+| `Core OSD` | OSD del core también en la salida Analogizer |
+| `File bytes` | Los 4 bytes del archivo, en hexadecimal |
+
+Si el archivo no existe se ve `analogizer.bin NOT FOUND` y los pasos para
+crearlo. **No se escribe nada en la tarjeta hasta que pulses START en el menú.**
+
+Pulsa cualquier botón para entrar en el menú. Desde cualquier pestaña,
+**SELECT** vuelve al resumen. El resumen enseña siempre lo de la tarjeta, no lo
+que estás editando: si tienes cambios pendientes, lo avisa abajo.
+
+### 2. Elegir las opciones
 
 | Botón | Acción |
 |---|---|
 | Izquierda/Derecha, L, R | Cambiar de pestaña |
 | Arriba/Abajo | Mover el cursor |
-| A | Marcar la opción (o conmutar ON/OFF) |
+| A | Marcar la opción (en SETUP, conmutar ON/OFF) |
+| SELECT | Ver lo que hay guardado |
 | **START** | **Grabar los cambios** |
 | Analogue → Quit | Salir |
 
-Pestañas: **VIDEO, SNAC, MAP** (qué puerto SNAC va a cada jugador), **REGION,
-SETUP, PADS** (probar mandos) y **CRT** (probar vídeo).
+La opción en la que estás aparece sobre una barra ámbar; la marcada lleva el
+círculo relleno. Mover el cursor no cambia nada: hay que pulsar A.
 
-**No se graba nada hasta pulsar START.** Si hay cambios sin grabar, abajo aparece
-una banda ámbar `NOT SAVED: PRESS START`. Tras grabar se muestra
-`SAVED OK - YOU CAN QUIT`. A la derecha se ven los 4 bytes que se graban.
+| Pestaña | Qué se elige |
+|---|---|
+| **VIDEO** | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL o scandoubler (0, 25, 50, 75 % y HQ2x, a 31 kHz) |
+| **SNAC** | Mando del puerto SNAC: ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES con A/B↔X/Y, teclado y ratón PS/2 (cuatro combinaciones), PlayStation digital o analógico, placa JVS o Nintendo 64 |
+| **MAP** | Qué puerto SNAC recibe cada jugador (P1 a P4) |
+| **REGION** | Autodetectar (con NTSC, PAL u otra si no se puede) o forzar una |
+| **SETUP** | Activar Analogizer, mantener encendida la pantalla de la Pocket, OSD del core en Analogizer |
+| **PADS** | [Probar mandos](#probar-mandos-pads) (no cambia el archivo) |
+| **CRT** | [Probar modos de vídeo](#probar-vídeo-crt) (solo cambia el archivo si pulsas Y y luego START) |
 
-La opción en la que estás aparece sobre una barra ámbar; al cambiar de pestaña,
-y al arrancar, está en la primera.
+### 3. Grabar
 
-## Interruptores del adaptador
+Si hay cambios sin grabar, abajo aparece una banda ámbar
+`NOT SAVED: PRESS START`. Pulsa **START** y espera a `SAVED OK - YOU CAN QUIT`.
+A la derecha de esa línea se ven los 4 bytes que se graban.
+
+Si desactivas **Enable Analogizer**, el archivo se graba como cuatro ceros y el
+resto de opciones no se guardan.
+
+### 4. Salir y usar los otros cores
+
+Sal con **Analogue → Quit**. Los cores compatibles con Analogizer que usan este
+archivo lo leen al arrancar. Antes de encender el CRT o conectar mandos, deja los
+interruptores del adaptador como indica el resumen.
+
+### Interruptores del adaptador
 
 El core muestra un aviso cuando hay que moverlos.
 
@@ -48,6 +111,9 @@ El core muestra un aviso cuando hay que moverlos.
 
 **SOG**: ON solo para RGsB y YPbPr; OFF para el resto.
 
+**Desenchufa los mandos antes de cambiar de tipo SNAC** y conecta el nuevo
+después de ajustar el interruptor A/B.
+
 ## Probar mandos (PADS)
 
 1. Con un mando SNAC elegido, pulsa A: el aviso pide desenchufar todo y colocar el
@@ -56,6 +122,8 @@ El core muestra un aviso cuando hay que moverlos.
    los sticks. Con N64 se indica además qué puertos (1 a 4) responden.
 3. Para salir: **SELECT + izquierda/derecha**. Con SNAC activo pide desenchufar el
    mando antes de desactivarlo.
+
+Sin mando SNAC, la misma pantalla sirve para los mandos de la Pocket y del Dock.
 
 ### Teclado y ratón PS/2
 
@@ -74,28 +142,29 @@ el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
 | MCLK / MDAT | pin31 / bank0[5] |
 | Dato del mando (tipos 0x0C a 0x0E) | bank0[4] |
 
-## Ajustes en el menú de la Pocket
+## Probar vídeo (CRT)
 
-En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
-`analogizer.bin`: los guarda la Pocket para este core.
+| Botón | Acción |
+|---|---|
+| A | Probar el modo del cursor / confirmarlo |
+| X | Cambiar la temporización |
+| B | Cartas a pantalla completa (L/R cambia de carta, Y oculta el rótulo) |
+| Y | Marcar en el menú el modo que se está viendo (se graba con START) |
 
-| Ajuste | Valores | De fábrica |
-|---|---|---|
-| TV output | Auto, 60 Hz, 50 Hz | Auto |
-| Gun test standard | As TV output, NTSC, PAL | As TV output |
-| Gun link sync | HS XNOR VS, Composite | HS XNOR VS |
-| Gun VSync NTSC / PAL | 0 a 12 líneas | 9 / 0 |
-| Gun calibration X / Y | -128 a 128 píxeles | 0 |
-| Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
-| Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
+Sin confirmar, cada cambio se deshace solo a los 10 s: si la pantalla se queda en
+negro, espera. Los modos de 31 kHz y los que cambian el SOG piden una segunda
+pulsación de A. **31 kHz puede dañar un CRT de solo 15 kHz.** Al salir de la
+pestaña vuelve la salida de arranque.
 
-- **TV output** es la frecuencia a la que sale el configurador por el Analogizer.
-  En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
-  y con los modos de 31 kHz va siempre a 60 Hz.
-- Lo que cambias con los botones en la prueba de la pistola se ve también en el
-  menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
-  abrir el menú antes de salir.
-- Con el menú abierto, el configurador ignora los botones.
+| Temporización | H | V | Sincronismo compuesto |
+|---|---|---|---|
+| CORE 240p (la del menú) | 15,71 kHz | 59,95 Hz | simple |
+| NTSC 240p / 480i | 15,75 kHz | 60,11 / 59,99 Hz | con igualación y sierra |
+| PAL 288p / 576i | 15,63 kHz | 50,08 / 50,00 Hz | con igualación y sierra |
+
+Con scandoubler no hay entrelazado. Para comprobar YPbPr: selecciónalo, pon SOG en
+ON, pulsa X hasta NTSC o PAL y usa las barras y la rejilla (el recuadro central
+de rayas alternas sirve para ver el entrelazado).
 
 ## Probar la pistola G-Con45 (GunCon)
 
@@ -140,28 +209,49 @@ Cosas a tener en cuenta:
 - `HS XNOR VS` es la opción por defecto, la que usa el core PlayStation.
   `COMPOSITE` está para experimentar.
 
-## Probar vídeo (CRT)
+## Ajustes en el menú de la Pocket
 
-| Botón | Acción |
-|---|---|
-| A | Probar el modo del cursor / confirmarlo |
-| X | Cambiar la temporización |
-| B | Cartas a pantalla completa (L/R cambia de carta, Y oculta el rótulo) |
-| Y | Marcar en el fichero el modo que se está viendo |
+En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
+`analogizer.bin`: los guarda la Pocket para este core.
 
-Sin confirmar, cada cambio se deshace solo a los 10 s. Los modos de 31 kHz y los
-que cambian el SOG piden una segunda pulsación de A. **31 kHz puede dañar un CRT
-de solo 15 kHz.** Al salir de la pestaña vuelve la salida de arranque.
+| Ajuste | Valores | De fábrica |
+|---|---|---|
+| TV output | Auto, 60 Hz, 50 Hz | Auto |
+| Gun test standard | As TV output, NTSC, PAL | As TV output |
+| Gun link sync | HS XNOR VS, Composite | HS XNOR VS |
+| Gun VSync NTSC / PAL | 0 a 12 líneas | 9 / 0 |
+| Gun calibration X / Y | -128 a 128 píxeles | 0 |
+| Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
+| Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
 
-| Temporización | H | V | Sincronismo compuesto |
-|---|---|---|---|
-| CORE 240p (la del menú) | 15,71 kHz | 59,95 Hz | simple |
-| NTSC 240p / 480i | 15,75 kHz | 60,11 / 59,99 Hz | con igualación y sierra |
-| PAL 288p / 576i | 15,63 kHz | 50,08 / 50,00 Hz | con igualación y sierra |
+- **TV output** es la frecuencia a la que sale el configurador por el Analogizer.
+  En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
+  y con los modos de 31 kHz va siempre a 60 Hz.
+- Lo que cambias con los botones en la prueba de la pistola se ve también en el
+  menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
+  abrir el menú antes de salir.
+- Con el menú abierto, el configurador ignora los botones.
 
-Con scandoubler no hay entrelazado. Para comprobar YPbPr: selecciónalo, pon SOG en
-ON, pulsa X hasta NTSC o PAL y usa las barras y la rejilla (el recuadro central
-de rayas alternas sirve para ver el entrelazado).
+## Problemas frecuentes
+
+| Lo que ves | Qué pasa | Qué hacer |
+|---|---|---|
+| `analogizer.bin NOT FOUND` o `NO FILE: PRESS START` | Aún no existe el archivo | Elige las opciones y pulsa START |
+| `NOT SAVED: PRESS START` | Hay cambios sin grabar | Pulsa START antes de salir |
+| `ERROR n OPENING FILE` / `ERROR n WRITING FILE` | La Pocket ha devuelto el error `n` | Comprueba que existe `/Assets/analogizer/common/` y que la SD tiene sitio y se puede escribir; vuelve a pulsar START |
+| `NO REPLY FROM POCKET` | No ha contestado en 5 s | Pulsa START otra vez; si se repite, sal y abre el core de nuevo |
+| `UNKNOWN (0x..)` en el resumen | El archivo tiene un valor que esta versión no conoce | Para sustituirlo, marca otra opción en su pestaña y graba |
+| `DISABLED (not used)` | El archivo tiene Analogizer desactivado | SETUP → Enable Analogizer → START |
+| Nada en el CRT al arrancar | La salida analógica usa lo guardado: sin archivo o desactivado, está apagada | Mira la pantalla de la Pocket y prueba un modo en CRT |
+| Marqué otro modo de vídeo y la tele sigue igual | El modo marcado se aplica la próxima vez que se abre el core | Graba, sal y vuelve a entrar; o pruébalo en CRT |
+| El mando SNAC no responde en PADS | Interruptor o conexión | Revisa el A/B, sal de la prueba, y repítela conectando el mando cuando lo pida |
+
+## Comportamiento del configurador
+
+- Su salida analógica usa la configuración con la que arrancó (salvo en CRT).
+- El menú va a 60 Hz, o a 50 Hz según **TV output**.
+- No apaga la pantalla de la Pocket aunque se marque esa opción.
+- El SNAC solo se activa en la pestaña PADS (y en la prueba de la GunCon).
 
 ## Formato de `analogizer.bin`
 
@@ -192,21 +282,21 @@ cuatro ceros; con SNAC en `None` la asignación es 0.
 - **31 kHz:** en simulación, el scandoubler del módulo deja negras las 2 últimas
   columnas de las 320.
 
-## Comportamiento del configurador
+## Para desarrolladores
 
-- Su salida analógica usa la configuración con la que arrancó (salvo en CRT). Un
-  modo marcado en VIDEO se aplica la próxima vez que se abre. Sin fichero, la
-  salida analógica está apagada hasta que pruebes un modo en CRT.
-- El menú va a 60 Hz. Si lo guardado es Y/C PAL, el menú sale como PAL60.
-- No apaga la pantalla de la Pocket aunque se marque esa opción.
-- El SNAC solo se activa en la pestaña PADS (y en la prueba de la GunCon).
+### Compilar y empaquetar
 
-## Estructura
+1. Abre `src/fpga/ap_core.qpf` en Quartus y compila. Sale
+   `src/fpga/output_files/ap_core.rbf`.
+2. Empaqueta: `pack.bat` (Windows) o `bash pack.sh` (Linux). Invierte los bits del
+   `.rbf` y genera la carpeta `release/` y un `.zip`.
+
+### Estructura
 
 ```
 src/fpga/core/core_top.v              interfaz APF, bridge, mandos y salidas
 src/fpga/core/cfgtool/cfg_file.sv     carga y guardado (comandos 0192 y 0184)
-src/fpga/core/cfgtool/menu_ctrl.sv    estado del menu, avisos y pruebas
+src/fpga/core/cfgtool/menu_ctrl.sv    estado del menu, resumen, avisos y pruebas
 src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
 src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
@@ -231,7 +321,7 @@ sim/gun/run.sh                        prueba de la GunCon con un modelo de pisto
 
 Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
 
-## Módulo Analogizer usado
+### Módulo Analogizer usado
 
 Es la carpeta `src/fpga/analogizer` de `Analogizer_openFPGA-XaindSleena`
 (commit 8b3421b), con estos cambios:
@@ -253,12 +343,12 @@ La carpeta del repositorio oficial (commit f76fa6c) no compila: en `hq2x.sv` a
 Algunos módulos de terceros de esa carpeta son GPL: revisa las cabeceras antes de
 publicar el repositorio.
 
-## Verificación
+### Verificación
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 121 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 1922 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 163 comprobaciones sin fallos.
+- **Core completo** (`sim/run.sh`): 2418 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el

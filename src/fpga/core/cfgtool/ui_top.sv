@@ -98,7 +98,8 @@ module ui_top #(
     output reg         an_csync       // activo bajo
 );
     wire        inited, ena, screen_on, osd, pat_on, overlay_on, counting;
-    wire        arm_sog, arm_31k, out_on, sog_note;
+    wire        arm_sog, arm_31k, out_on, sog_note, info_on, disk_ok;
+    wire [31:0] disk_word;
     wire [2:0]  page, region, tmode, pat_sel, notice, err_code;
     wire [4:0]  cur, snac;
     wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, armed, out_video;
@@ -151,6 +152,7 @@ module ui_top #(
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
         .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
         .msg(msg), .err_code(err_code),
+        .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode),
         .pat_on(pat_on), .pat_sel(pat_sel), .overlay_on(overlay_on),
         .counting(counting), .sec_left(sec_left), .armed(armed),
@@ -175,6 +177,7 @@ module ui_top #(
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
         .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
         .msg(msg), .err_code(err_code),
+        .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
