@@ -378,6 +378,14 @@ Example: RGBS with a SNES pad is `82 00 30 00`. Taken from the
 2. Package: `pack.bat` (Windows) or `bash pack.sh` (Linux). It reverses the bits
    of the `.rbf` and creates the `release/` folder and a `.zip`.
 
+### Building on GitHub
+
+No local Quartus needed: `.github/workflows/build.yml` compiles and packages the core with
+Quartus in a Docker container on every push to `main` (changes to `.md` files aside), on pull
+requests, or by hand from the *Actions* tab. Download the `AnalogizerToolbox-sd` artifact of
+the run; inside it is the `.zip` to unzip at the root of the SD card. Pushing a tag such as
+`v0.1.0` also publishes that `.zip` as a release. The run fails if timing is not met.
+
 ### Layout
 
 ```

@@ -379,6 +379,15 @@ Ejemplo: RGBS con mando SNES es `82 00 30 00`. Sacado del código de
 2. Empaqueta: `pack.bat` (Windows) o `bash pack.sh` (Linux). Invierte los bits del
    `.rbf` y genera la carpeta `release/` y un `.zip`.
 
+### Compilar en GitHub
+
+No hace falta Quartus en tu equipo: `.github/workflows/build.yml` compila y empaqueta el core
+con Quartus en un contenedor Docker en cada subida a `main` (salvo cambios en ficheros `.md`),
+en cada pull request o a mano desde la pestaña *Actions*. Descarga el artefacto
+`AnalogizerToolbox-sd` de la ejecución; dentro está el `.zip` que se descomprime en la raíz de
+la SD. Al subir una etiqueta como `v0.1.0` se publica además ese `.zip` como release. La
+ejecución falla si no se cumplen los tiempos.
+
 ### Estructura
 
 ```
