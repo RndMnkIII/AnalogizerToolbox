@@ -2,6 +2,8 @@
 
 **English** · [Español](README.es.md)
 
+<p align="center"><img src="docs/img/banner.png" width="521" alt="Analogizer Toolbox banner"></p>
+
 This is the Pocket companion of the desktop app
 [Analogizer Configurator](https://github.com/RndMnkIII/AnalogizerConfigurator): same
 settings, no computer needed.
@@ -9,6 +11,8 @@ settings, no computer needed.
 Set up Analogizer from the Pocket itself, with no external tools, and test your
 controllers and video output. It handles two configuration files, each with its
 own settings. No CPU: everything is SystemVerilog.
+
+<p align="center"><img src="docs/img/start_screen.png" width="480" alt="Start screen of the core"></p>
 
 | File | Read by |
 |---|---|

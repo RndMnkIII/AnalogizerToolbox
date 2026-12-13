@@ -2,6 +2,8 @@
 
 [English](README.md) · **Español**
 
+<p align="center"><img src="docs/img/banner.png" width="521" alt="Banner de Analogizer Toolbox"></p>
+
 Es la compañera para la Pocket de la app de escritorio
 [Analogizer Configurator](https://github.com/RndMnkIII/AnalogizerConfigurator):
 los mismos ajustes, sin necesidad de ordenador.
@@ -9,6 +11,8 @@ los mismos ajustes, sin necesidad de ordenador.
 Configura Analogizer desde la propia Pocket, sin utilidades externas, y permite
 probar los mandos y la salida de vídeo. Maneja dos archivos de configuración,
 cada uno con sus propios ajustes. Sin CPU: todo es SystemVerilog.
+
+<p align="center"><img src="docs/img/start_screen.png" width="480" alt="Pantalla inicial del core"></p>
 
 | Archivo | Quién lo lee |
 |---|---|
