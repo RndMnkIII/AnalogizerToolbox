@@ -456,3 +456,9 @@ All in simulation, with Verilator 5:
   nor whether the Pocket creates missing folders.
 
 **Not compiled in Quartus, nor tried on a Pocket, a CRT or with controllers.**
+
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE). Some files come from other projects and keep their own
+licence, stated in their headers. The Space Grotesk font is under the SIL Open Font License
+([tools/fonts/OFL.txt](tools/fonts/OFL.txt)).
