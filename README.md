@@ -1,447 +1,452 @@
-# Analogizer Configurator (core openFPGA para Analogue Pocket)
+# Analogizer Configurator (openFPGA core for Analogue Pocket)
 
-Configura Analogizer desde la propia Pocket, sin utilidades externas, y permite
-probar los mandos y la salida de vídeo. Se elige una vez y al pulsar START se
-graban los dos archivos de configuración. Sin CPU: todo es SystemVerilog.
+**English** · [Español](README.es.md)
 
-| Archivo | Quién lo lee |
+Set up Analogizer from the Pocket itself, with no external tools, and test your
+controllers and video output. It handles two configuration files, each with its
+own settings. No CPU: everything is SystemVerilog.
+
+| File | Read by |
 |---|---|
-| `/Assets/analogizer/common/analogizer.bin` | los cores compatibles con Analogizer |
-| `/Assets/jtpatreon/common/crtcfg.bin` | los cores de Jotego (jtcores) |
+| `/Assets/analogizer/common/analogizer.bin` | Analogizer-compatible cores |
+| `/Assets/jtpatreon/common/crtcfg.bin` | Jotego's cores (jtcores) |
 
-Contenido:
-[instalación](#instalación) ·
-[instrucciones de uso](#instrucciones-de-uso) ·
-[jtcores](#cores-de-jotego-jtcores) ·
-[probar mandos](#probar-mandos-pads) ·
-[probar vídeo](#probar-vídeo-crt) ·
-[pistola G-Con45](#probar-la-pistola-g-con45-guncon) ·
-[problemas frecuentes](#problemas-frecuentes) ·
-[para desarrolladores](#para-desarrolladores)
+Contents:
+[installation](#installation) ·
+[how to use it](#how-to-use-it) ·
+[jtcores](#jotegos-cores-jtcores) ·
+[testing controllers](#testing-controllers-pads) ·
+[testing video](#testing-video-crt) ·
+[G-Con45 light gun](#testing-the-g-con45-light-gun-guncon) ·
+[troubleshooting](#troubleshooting) ·
+[for developers](#for-developers)
 
-## Instalación
+## Installation
 
-1. Necesitas el paquete del core (la carpeta `release/`; cómo generarlo está en
-   [compilar y empaquetar](#compilar-y-empaquetar)).
-2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
-   Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
-   `/Assets/jtpatreon/common/`: ahí se graban los archivos. Si copias a mano y no
-   existen, créalas. **Combina las carpetas, no las reemplaces** (Finder de macOS
-   las reemplaza si no se le indica otra cosa): en `jtpatreon` hay archivos de
-   los jtcores.
-3. En la Pocket: categoría **Utility**, plataforma **Analogizer Config**.
+1. You need the core package (the `release/` folder; see
+   [building and packaging](#building-and-packaging) to generate it).
+2. Copy its contents (`Assets`, `Cores`, `Platforms`) to the root of the SD card.
+   Check that `/Assets/analogizer/common/` and `/Assets/jtpatreon/common/` exist:
+   the files are written there. If you copy by hand and they are missing, create
+   them. **Merge the folders, do not replace them** (the macOS Finder replaces
+   them unless told otherwise): `jtpatreon` holds files that belong to the
+   jtcores.
+3. On the Pocket: category **Utility**, platform **Analogizer Config**.
 
-Si ya tenías un `analogizer.bin` o un `crtcfg.bin` (por ejemplo, creados con las
-herramientas oficiales), no hace falta borrarlos: el core los lee y parte de
-ellos.
+If you already have an `analogizer.bin` or a `crtcfg.bin` (made with the official
+tools, for instance), there is no need to delete them: the core reads them and
+starts from there.
 
-## Instrucciones de uso
+## How to use it
 
-Lo normal son cuatro pasos:
+The usual four steps:
 
-1. Abre el core y mira qué hay guardado.
-2. Elige las opciones en las pestañas. La pestaña **JT** ya las copia para los
-   jtcores; solo hay que tocarla si quieres algo distinto en ellos.
-3. Pulsa **START** para grabar los dos archivos.
-4. Sal con **Analogue → Quit**.
+1. Open the core and check what is saved.
+2. Choose your options in the tabs. The jtcores have their own tab (**JT**),
+   independent from the others.
+3. Press **START** to save what you changed.
+4. Leave with **Analogue → Quit**.
 
-### 1. Al arrancar: lo que hay guardado
+### 1. At start-up: what is saved
 
-Tras la pantalla de bienvenida (2,5 s; cualquier botón la salta) aparece un
-resumen de `analogizer.bin` tal como está en la tarjeta:
+After the splash screen (2.5 s; any button skips it) you get a summary of the
+files as they are on the SD card:
 
-| Línea | Qué indica |
+| Line | Meaning |
 |---|---|
-| `Analogizer` | `ENABLED`, o `DISABLED (not used)` si el archivo lo desactiva |
-| `Video` | Salida de vídeo guardada |
-| `SOG switch` | Posición en la que debe estar el interruptor SOG del adaptador |
-| `SNAC` | Tipo de mando SNAC |
-| `A/B switch` | Posición del interruptor A/B para ese mando |
-| `Players` | Qué puerto SNAC va a cada jugador (`-` sin mando SNAC) |
-| `Region` | Región para los cores que la usan |
-| `Pocket LCD` | Pantalla de la Pocket encendida (`ON`) o apagada |
-| `Core OSD` | OSD del core también en la salida Analogizer |
-| `File bytes` | Los 4 bytes del archivo, en hexadecimal |
-| `JTCORES` | Vídeo, SNAC y bytes de `crtcfg.bin`, o `Not found` si no existe |
+| `Analogizer` | `ENABLED`, or `DISABLED (not used)` if the file turns it off |
+| `Video` | Saved video output |
+| `SOG switch` | Position the adapter's SOG switch must be in |
+| `SNAC` | SNAC controller type |
+| `A/B switch` | A/B switch position for that controller |
+| `Players` | Which SNAC port goes to each player (`-` without a SNAC controller) |
+| `Region` | Region for the cores that use it |
+| `Pocket LCD` | Pocket screen on (`ON`) or blanked |
+| `Core OSD` | Core OSD on the Analogizer output too |
+| `File bytes` | The 4 bytes of the file, in hexadecimal |
+| `JTCORES` | Video, SNAC and bytes of `crtcfg.bin`, or `Not found` if it does not exist |
 
-Si `analogizer.bin` no existe se ve `analogizer.bin NOT FOUND` y los pasos para
-crear los archivos. **No se escribe nada en la tarjeta hasta que pulses START en
-el menú.**
+If `analogizer.bin` does not exist you see `analogizer.bin NOT FOUND` and the
+steps to create it. **Nothing is written to the card until you press START in the
+menu.**
 
-Pulsa cualquier botón para entrar en el menú. Desde cualquier pestaña,
-**SELECT** vuelve al resumen. El resumen enseña siempre lo de la tarjeta, no lo
-que estás editando: si tienes cambios pendientes, lo avisa abajo.
+Press any button to enter the menu. From any tab, **SELECT** goes back to the
+summary. The summary always shows what is on the card, not what you are editing:
+if you have pending changes, it says so at the bottom.
 
-### 2. Elegir las opciones
+### 2. Choosing options
 
-| Botón | Acción |
+| Button | Action |
 |---|---|
-| Izquierda/Derecha, L, R | Cambiar de pestaña |
-| Arriba/Abajo | Mover el cursor |
-| A | Marcar la opción (en SETUP, conmutar ON/OFF) |
-| SELECT | Ver lo que hay guardado |
-| **START** | **Grabar los cambios** |
-| Analogue → Quit | Salir |
+| Left/Right, L, R | Change tab |
+| Up/Down | Move the cursor |
+| A | Mark the option (in SETUP, toggle ON/OFF) |
+| SELECT | See what is saved |
+| **START** | **Save your changes** |
+| Analogue → Quit | Leave |
 
-La opción en la que estás aparece sobre una barra ámbar; la marcada lleva el
-círculo relleno. Mover el cursor no cambia nada: hay que pulsar A.
+The option you are on has an amber bar; the marked one has a filled circle.
+Moving the cursor changes nothing: you have to press A.
 
-| Pestaña | Qué se elige |
+| Tab | What you choose |
 |---|---|
-| **VIDEO** | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL o scandoubler (0, 25, 50, 75 % y HQ2x, a 31 kHz) |
-| **SNAC** | Mando del puerto SNAC: ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES con A/B↔X/Y, teclado y ratón PS/2 (cuatro combinaciones), PlayStation digital o analógico, placa JVS o Nintendo 64 |
-| **MAP** | Qué puerto SNAC recibe cada jugador (P1 a P4) |
-| **REG** | Región: autodetectar (con NTSC, PAL u otra si no se puede) o forzar una |
-| **SETUP** | Activar Analogizer, mantener encendida la pantalla de la Pocket, OSD del core en Analogizer |
-| **PADS** | [Probar mandos](#probar-mandos-pads) (no cambia el archivo) |
-| **CRT** | [Probar modos de vídeo](#probar-vídeo-crt) (solo cambia el archivo si pulsas Y y luego START) |
-| **JT** | Vídeo y SNAC de los [jtcores](#cores-de-jotego-jtcores) |
+| **VIDEO** | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL or scandoubler (0, 25, 50, 75 % and HQ2x, at 31 kHz) |
+| **SNAC** | Controller on the SNAC port: none, DB15, NES, SNES, PC Engine (2 and 6 buttons, multitap), DB15 Fast, SNES with A/B↔X/Y, PS/2 keyboard and mouse (four combinations), PlayStation digital or analog, JVS board or Nintendo 64 |
+| **MAP** | Which SNAC port each player gets (P1 to P4) |
+| **REG** | Region: auto detect (falling back to NTSC, PAL or other) or force one |
+| **SETUP** | Enable Analogizer, keep the Pocket screen on, core OSD on Analogizer |
+| **PADS** | [Test controllers](#testing-controllers-pads) (does not change any file) |
+| **CRT** | [Test video modes](#testing-video-crt) (only changes the file if you press Y and then START) |
+| **JT** | The [jtcores](#jotegos-cores-jtcores)' own settings (`crtcfg.bin`) |
 
-### 3. Grabar
+### 3. Saving
 
-Si hay cambios sin grabar, abajo aparece una banda ámbar
-`NOT SAVED: PRESS START`. Pulsa **START** y espera a `SAVED OK - YOU CAN QUIT`.
-Se graban los dos archivos, primero `analogizer.bin` y después `crtcfg.bin`. A la
-derecha de esa línea se ven los 4 bytes de `analogizer.bin` (en la pestaña JT,
-los de `crtcfg.bin`).
+If there are unsaved changes, an amber band `NOT SAVED: PRESS START` appears at
+the bottom. Press **START** and wait for `SAVED OK - YOU CAN QUIT`.
 
-Si desactivas **Enable Analogizer**, `analogizer.bin` se graba como cuatro ceros y
-el resto de opciones no se guardan. `crtcfg.bin` también queda a ceros, salvo lo
-que hayas elegido a mano en la pestaña JT.
+START writes only what is needed:
 
-### 4. Salir y usar los otros cores
+- The file whose settings you changed. If you changed both, it writes both:
+  `analogizer.bin` first, then `crtcfg.bin`.
+- Also the file of the tab you are on, if it does not exist yet: on **JT** that is
+  `crtcfg.bin`; on the other tabs, `analogizer.bin`.
+- If nothing is pending, it rewrites the file of the tab you are on.
 
-Sal con **Analogue → Quit**. Los cores compatibles leen su archivo al arrancar. Antes de encender el CRT o conectar mandos, deja los
-interruptores del adaptador como indica el resumen.
+The 4 bytes of `analogizer.bin` are shown at the right of that line (on the JT
+tab, those of `crtcfg.bin`).
 
-### Interruptores del adaptador
+If you turn **Enable Analogizer** off, `analogizer.bin` is written as four zeroes
+and its other options are not stored. `crtcfg.bin` does not change: for the
+jtcores, use `Video off` on the JT tab.
 
-El core muestra un aviso cuando hay que moverlos.
+### 4. Leaving and using your other cores
 
-| Mando SNAC | Interruptor A/B |
+Leave with **Analogue → Quit**. Compatible cores read their file when they start.
+Before powering the CRT or plugging in controllers, set the adapter switches as
+the summary says.
+
+### Adapter switches
+
+The core warns you when they have to be moved.
+
+| SNAC controller | A/B switch |
 |---|---|
-| DB15, NES, SNES, PC Engine, multitap y modos PS/2 | A |
-| PlayStation digital y analógico | B |
-| Nintendo 64 | A (**suposición mía**, no figura en documentación oficial) |
-| JVS | consulta la documentación del adaptador |
+| DB15, NES, SNES, PC Engine, multitap and PS/2 modes | A |
+| PlayStation digital and analog | B |
+| Nintendo 64 | A (**my own assumption**, not in any official documentation) |
+| JVS | check the adapter's documentation |
 
-**SOG**: ON solo para RGsB y YPbPr; OFF para el resto.
+**SOG**: ON only for RGsB and YPbPr; OFF for everything else.
 
-**Desenchufa los mandos antes de cambiar de tipo SNAC** y conecta el nuevo
-después de ajustar el interruptor A/B.
+**Unplug the controllers before changing the SNAC type**, and plug in the new one
+after setting the A/B switch.
 
-## Cores de Jotego (jtcores)
+## Jotego's cores (jtcores)
 
-Los jtcores no leen `analogizer.bin`: usan `crtcfg.bin`, con otro formato y con
-menos opciones. La pestaña **JT** tiene dos columnas:
+The jtcores do not read `analogizer.bin`: they use `crtcfg.bin`, which has another
+format and fewer options. The **JT** tab has its own settings, which **do not
+depend on those of the other tabs**:
 
-| Columna | Opciones |
+| Column | Options |
 |---|---|
-| VIDEO | `Same as VIDEO`, RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL, scandoubler 0, 25, 50 o 75 %, `Video off` |
-| SNAC | `Same as SNAC`, ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES swap, PlayStation |
+| VIDEO | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL, scandoubler 0, 25, 50 or 75 %, `Video off` |
+| SNAC | none, DB15, NES, SNES, PC Engine (2 and 6 buttons, multitap), DB15 Fast, SNES swap, PlayStation |
 
-La primera opción de cada columna (la que viene marcada) copia lo elegido en las
-pestañas VIDEO y SNAC, y sigue sus cambios. Debajo se ve lo que se grabará.
+Below the two columns you see what will be written, with the switch positions.
 
-Lo que `Same as` hace cuando los jtcores no tienen lo que has elegido:
+- Changing VIDEO or SNAC changes nothing on JT, and the other way round.
+- Without a `crtcfg.bin`, the tab starts at RGBS with no SNAC, and the file is not
+  created until you save from that tab or change something on it.
+- An existing `crtcfg.bin` is shown as it is. A PlayStation analog code shows as
+  `PlayStation` (the jtcores do not use the sticks).
+- If the file holds a value the configurator does not know, it shows RGBS or no
+  SNAC, and the value is only replaced if you save from the JT tab.
+- There is no HQ2x, PS/2, JVS, Nintendo 64, region, player assignment, LCD
+  blanking or OSD. The first controller to press a button is player 1.
+- The adapter and its switches are shared by all cores. If JT asks for another
+  position or another pad than the main tab, the screen reminds you
+  (`FOR jtcores: MOVE ...`). It is only a reminder: no setting is changed.
+- PlayStation needs a recent jtcore: support arrived in jtframe in October 2025.
 
-| En VIDEO o SNAC | En los jtcores |
-|---|---|
-| HQ2x | Scandoubler 0 % |
-| PlayStation analógico | PlayStation digital (no usan los sticks) |
-| Teclado y ratón PS/2, JVS, Nintendo 64 | Sin SNAC: puedes elegir otro mando a mano |
-| Analogizer desactivado | Vídeo y SNAC desactivados |
+## Testing controllers (PADS)
 
-Además:
+1. With a SNAC controller selected, press A: a notice asks you to unplug
+   everything and set the A/B switch. Press A and plug the controller in.
+2. You see the four players, where each one comes from, the buttons being pressed
+   and the sticks. With N64 it also shows which ports (1 to 4) answer.
+3. To leave: **SELECT + left/right**. With SNAC active it asks you to unplug the
+   controller before turning SNAC off.
 
-- No hay región, asignación de jugadores, apagado del LCD ni OSD. El primer mando
-  que se pulsa es el jugador 1.
-- Si en JT eliges un mando o un modo que necesita otra posición de los
-  interruptores, la pantalla avisa: `FOR jtcores: MOVE THE ... SWITCH`. Habrá que
-  moverlos al cambiar entre jtcores y los demás cores.
-- PlayStation necesita un jtcore reciente: el soporte entró en jtframe en octubre
-  de 2025.
-- Un `crtcfg.bin` que ya tuvieras se respeta: si coincide con lo que daría
-  `Same as` se muestra así, y si no, aparece la opción concreta.
+Without a SNAC controller, the same screen works for the Pocket and Dock pads.
 
-## Probar mandos (PADS)
+### PS/2 keyboard and mouse
 
-1. Con un mando SNAC elegido, pulsa A: el aviso pide desenchufar todo y colocar el
-   A/B. Pulsa A y conecta el mando.
-2. Se ven los cuatro jugadores, de dónde viene cada uno, los botones pulsados y
-   los sticks. Con N64 se indica además qué puertos (1 a 4) responden.
-3. Para salir: **SELECT + izquierda/derecha**. Con SNAC activo pide desenchufar el
-   mando antes de desactivarlo.
+The **PS/2 kbd+mouse** SNAC types (0x0C to 0x0F) need the PS/2 adapter
+(`hardware/PS2_Keyboard_and_Mouse_SNAC_Adapter` in the `Analogizer` repository)
+and the A/B switch at **A**. During the test, the bottom row shows:
 
-Sin mando SNAC, la misma pantalla sirve para los mandos de la Pocket y del Dock.
+- `KEY`: the last key code received (hexadecimal).
+- `MOUSE`: accumulated X and Y travel, wheel (−128 to +127) and the L, M and R
+  buttons. The right button resets the counters. `MOUSE --` means no mouse was
+  detected; you can plug it in at any time.
 
-### Teclado y ratón PS/2
-
-Con los tipos SNAC **PS/2 kbd+mouse** (0x0C a 0x0F) hace falta el adaptador PS/2
-(`hardware/PS2_Keyboard_and_Mouse_SNAC_Adapter` del repositorio `Analogizer`) y
-el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
-
-- `KEY`: el último código de tecla recibido (hexadecimal).
-- `MOUSE`: recorrido acumulado en X e Y, rueda (de −128 a +127) y botones L, M y
-  R. El botón derecho pone los contadores a cero. `MOUSE --` indica que no se ha
-  detectado ratón; se puede enchufar en cualquier momento.
-
-| Señal | Pin del cartucho |
+| Signal | Cartridge pin |
 |---|---|
 | KCLK / KDAT | pin30 / bank0[7] |
 | MCLK / MDAT | pin31 / bank0[5] |
-| Dato del mando (tipos 0x0C a 0x0E) | bank0[4] |
+| Controller data (types 0x0C to 0x0E) | bank0[4] |
 
-## Probar vídeo (CRT)
+## Testing video (CRT)
 
-| Botón | Acción |
+| Button | Action |
 |---|---|
-| A | Probar el modo del cursor / confirmarlo |
-| X | Cambiar la temporización |
-| B | Cartas a pantalla completa (L/R cambia de carta, Y oculta el rótulo) |
-| Y | Marcar en el menú el modo que se está viendo (se graba con START) |
+| A | Try the mode under the cursor / confirm it |
+| X | Change the timing |
+| B | Full-screen test patterns (L/R changes the pattern, Y hides the label) |
+| Y | Mark in the menu the mode you are watching (saved with START) |
 
-Sin confirmar, cada cambio se deshace solo a los 10 s: si la pantalla se queda en
-negro, espera. Los modos de 31 kHz y los que cambian el SOG piden una segunda
-pulsación de A. **31 kHz puede dañar un CRT de solo 15 kHz.** Al salir de la
-pestaña vuelve la salida de arranque.
+Unless confirmed, every change undoes itself after 10 s: if the screen goes black,
+wait. 31 kHz modes and modes that change SOG ask for a second press of A.
+**31 kHz can damage a 15 kHz only CRT.** Leaving the tab restores the start-up
+output.
 
-| Temporización | H | V | Sincronismo compuesto |
+| Timing | H | V | Composite sync |
 |---|---|---|---|
-| CORE 240p (la del menú) | 15,71 kHz | 59,95 Hz | simple |
-| NTSC 240p / 480i | 15,75 kHz | 60,11 / 59,99 Hz | con igualación y sierra |
-| PAL 288p / 576i | 15,63 kHz | 50,08 / 50,00 Hz | con igualación y sierra |
+| CORE 240p (the menu's) | 15.71 kHz | 59.95 Hz | plain |
+| NTSC 240p / 480i | 15.75 kHz | 60.11 / 59.99 Hz | with equalising and serration |
+| PAL 288p / 576i | 15.63 kHz | 50.08 / 50.00 Hz | with equalising and serration |
 
-Con scandoubler no hay entrelazado. Para comprobar YPbPr: selecciónalo, pon SOG en
-ON, pulsa X hasta NTSC o PAL y usa las barras y la rejilla (el recuadro central
-de rayas alternas sirve para ver el entrelazado).
+There is no interlacing with the scandoubler. To check YPbPr: select it, set SOG
+to ON, press X until NTSC or PAL and use the bars and the grid (the central box of
+alternating lines shows the interlacing).
 
-## Probar la pistola G-Con45 (GunCon)
+## Testing the G-Con45 light gun (GunCon)
 
-Necesita:
+You need:
 
-- La pistola en el puerto SNAC con el adaptador PlayStation, A/B en **B**.
-- El cable de sincronismo por el **puerto link**, el mismo montaje que con el core
-  PlayStation de Analogizer (SO en colector abierto; el pull-up lo pone el
-  adaptador).
-- Un **CRT a 15 kHz**. No vale con LCD ni con los modos de 31 kHz.
+- The gun on the SNAC port with the PlayStation adapter, A/B at **B**.
+- The sync cable on the **link port**, the same set-up as with the Analogizer
+  PlayStation core (SO as open drain; the adapter provides the pull-up).
+- A **15 kHz CRT**. It does not work with an LCD or with the 31 kHz modes.
 
-En la pestaña SNAC elige **PSX**, ve a **PADS**, pulsa **Y** y acepta el aviso con
-**A**. La pantalla pasa a fondo claro (la pistola necesita luz) con el estado, los
-valores crudos de la pistola, la posición calculada en la imagen (320x240), un
-punto de mira rojo, las marcas azules de los disparos y los extremos medidos.
+On the SNAC tab choose **PSX**, go to **PADS**, press **Y** and accept the notice
+with **A**. The screen turns light (the gun needs light) and shows the status, the
+raw gun values, the computed position in the picture (320x240), a red crosshair,
+blue marks for the shots and the measured extremes.
 
-| Control | Acción |
+| Control | Action |
 |---|---|
-| Gatillo | Marcar el disparo (8 marcas) o cerrar la calibración |
-| Botón A de la pistola, o A de la Pocket | Calibrar: dispara al centro de la diana |
-| Botón B de la pistola | Borrar marcas y estadísticas |
-| Arriba/Abajo | Líneas que se adelanta la imagen al VSYNC (0 a 12) |
-| X | NTSC / PAL (fijado si la salida es Y/C); queda guardado como ajuste |
-| Y | Sincronismo del puerto link: `HS XNOR VS` o `COMPOSITE` |
-| SELECT | Borrar calibración y marcas |
-| B | Salir (pide desenchufar la pistola) |
+| Trigger | Mark the shot (8 marks) or finish calibration |
+| Gun A button, or Pocket A | Calibrate: shoot the centre of the target |
+| Gun B button | Clear marks and statistics |
+| Up/Down | Lines the picture is advanced before VSYNC (0 to 12) |
+| X | NTSC / PAL (fixed if the output is Y/C); kept as a setting |
+| Y | Link port sync: `HS XNOR VS` or `COMPOSITE` |
+| SELECT | Clear calibration and marks |
+| B | Leave (asks you to unplug the gun) |
 
-La salida de vídeo es la que ya estaba usando el core (o la marcada en VIDEO si
-arrancó sin Analogizer). La calibración, el retraso, el sincronismo y NTSC/PAL se
-conservan como ajustes del menú de la Pocket. `LIGHT` es el gris del fondo: bájalo
-desde el menú para ver con cuánta luz deja de verlo la pistola en tu CRT.
+The video output is the one the core was already using (or the one marked on VIDEO
+if it started without Analogizer). Calibration, delay, sync and NTSC/PAL are kept
+as Pocket menu settings. `LIGHT` is the grey of the background: lower it from the
+menu to see how little light the gun can work with on your CRT.
 
-Cosas a tener en cuenta:
+Things to keep in mind:
 
-- **NTSC:** cada lectura de la pistola tarda unos 0,47 ms y tiene que caber entre
-  la última línea y el VSYNC. Por eso la imagen se adelanta 9 líneas, como en el
-  core PlayStation. Por debajo de +7 la lectura se solapa con el vertical. En el
-  CRT la imagen sube esas líneas y las de arriba pueden quedar ocultas.
-- El separador de sincronismos y la cuenta de líneas del chip de la pistola no
-  están documentados: el desplazamiento fijo se quita calibrando. En PAL con
-  `COMPOSITE` puede haber 1 línea de diferencia.
-- `HS XNOR VS` es la opción por defecto, la que usa el core PlayStation.
-  `COMPOSITE` está para experimentar.
+- **NTSC:** each gun read takes about 0.47 ms and must fit between the last line
+  and VSYNC. That is why the picture is advanced 9 lines, as in the PlayStation
+  core. Below +7 the read overlaps the vertical sync. On the CRT the picture moves
+  up by those lines and the top ones may be hidden.
+- The sync separator and the line counting of the gun's chip are undocumented: the
+  fixed offset is removed by calibrating. In PAL with `COMPOSITE` there may be a
+  1 line difference.
+- `HS XNOR VS` is the default, the one the PlayStation core uses. `COMPOSITE` is
+  there for experiments.
 
-## Ajustes en el menú de la Pocket
+## Pocket menu settings
 
-En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
-`analogizer.bin`: los guarda la Pocket para este core.
+The core's menu on the Pocket has these settings (`interact.json`). They are not
+part of `analogizer.bin`: the Pocket stores them for this core.
 
-| Ajuste | Valores | De fábrica |
+| Setting | Values | Default |
 |---|---|---|
 | TV output | Auto, 60 Hz, 50 Hz | Auto |
 | Gun test standard | As TV output, NTSC, PAL | As TV output |
 | Gun link sync | HS XNOR VS, Composite | HS XNOR VS |
-| Gun VSync NTSC / PAL | 0 a 12 líneas | 9 / 0 |
-| Gun calibration X / Y | -128 a 128 píxeles | 0 |
-| Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
-| Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
+| Gun VSync NTSC / PAL | 0 to 12 lines | 9 / 0 |
+| Gun calibration X / Y | -128 to 128 pixels | 0 |
+| Gun screen light | 64 to 255 (grey of the test background) | 204 |
+| Gun: restore defaults | resets everything about the gun | |
 
-- **TV output** es la frecuencia a la que sale el configurador por el Analogizer.
-  En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
-  y con los modos de 31 kHz va siempre a 60 Hz.
-- Lo que cambias con los botones en la prueba de la pistola se ve también en el
-  menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
-  abrir el menú antes de salir.
-- Con el menú abierto, el configurador ignora los botones.
+- **TV output** is the frequency the configurator itself uses on Analogizer. Auto
+  means 60 Hz, except with Y/C PAL, which uses 50 Hz (PAL 288p). With Y/C NTSC
+  and the 31 kHz modes it is always 60 Hz.
+- What you change with the buttons in the gun test also shows in the menu. **Not
+  checked on the console:** whether the Pocket stores it if you never open the
+  menu before leaving.
+- While the menu is open, the configurator ignores the buttons.
 
-## Problemas frecuentes
+## Troubleshooting
 
-| Lo que ves | Qué pasa | Qué hacer |
+| What you see | What is going on | What to do |
 |---|---|---|
-| `analogizer.bin NOT FOUND` o `NO FILE: PRESS START` | Aún no existe el archivo | Elige las opciones y pulsa START |
-| `NOT SAVED: PRESS START` | Hay cambios sin grabar | Pulsa START antes de salir |
-| `ERROR n OPENING FILE` / `ERROR n WRITING FILE` | La Pocket ha devuelto el error `n` | Comprueba que existe `/Assets/analogizer/common/` y que la SD tiene sitio y se puede escribir; vuelve a pulsar START |
-| `NO crtcfg.bin: START` | Aún no existe el archivo de los jtcores | Pulsa START |
-| `ERROR n ON crtcfg.bin` | `analogizer.bin` se ha grabado, `crtcfg.bin` no | Comprueba que existe `/Assets/jtpatreon/common/` y pulsa START otra vez |
-| `NO REPLY FROM POCKET` | No ha contestado en 5 s | Pulsa START otra vez; si se repite, sal y abre el core de nuevo |
-| `UNKNOWN (0x..)` en el resumen | El archivo tiene un valor que esta versión no conoce | Para sustituirlo, marca otra opción en su pestaña y graba |
-| `DISABLED (not used)` | El archivo tiene Analogizer desactivado | SETUP → Enable Analogizer → START |
-| Nada en el CRT al arrancar | La salida analógica usa lo guardado: sin archivo o desactivado, está apagada | Mira la pantalla de la Pocket y prueba un modo en CRT |
-| Marqué otro modo de vídeo y la tele sigue igual | El modo marcado se aplica la próxima vez que se abre el core | Graba, sal y vuelve a entrar; o pruébalo en CRT |
-| El mando SNAC no responde en PADS | Interruptor o conexión | Revisa el A/B, sal de la prueba, y repítela conectando el mando cuando lo pida |
+| `analogizer.bin NOT FOUND` or `NO FILE: PRESS START` | The file does not exist yet | Choose your options and press START |
+| I changed VIDEO or SNAC and the jtcore is the same | The files are independent | Change it on the JT tab too |
+| `NOT SAVED: PRESS START` | There are unsaved changes | Press START before leaving |
+| `ERROR n OPENING FILE` / `ERROR n WRITING FILE` | The Pocket returned error `n` | Check that `/Assets/analogizer/common/` exists and that the SD card has room and is writable; press START again |
+| `NO crtcfg.bin: START` | The jtcores file does not exist yet | Press START on the JT tab |
+| `ERROR n ON crtcfg.bin` | `crtcfg.bin` was not written (`analogizer.bin` was, if it was pending too) | Check that `/Assets/jtpatreon/common/` exists and press START again |
+| `NO REPLY FROM POCKET` | No answer in 5 s | Press START again; if it repeats, leave and open the core again |
+| `UNKNOWN (0x..)` in the summary | The file holds a value this version does not know | To replace it, mark another option on its tab and save |
+| `DISABLED (not used)` | The file has Analogizer turned off | SETUP → Enable Analogizer → START |
+| Nothing on the CRT at start-up | The analog output uses what is saved: with no file, or disabled, it is off | Look at the Pocket screen and try a mode on CRT |
+| I marked another video mode and the TV is the same | The marked mode applies the next time the core is opened | Save, leave and open it again; or try it on CRT |
+| The SNAC pad does not respond in PADS | Switch or connection | Check A/B, leave the test and repeat it, plugging the pad in when asked |
 
-## Comportamiento del configurador
+## How the configurator behaves
 
-- Su salida analógica usa la configuración con la que arrancó (salvo en CRT).
-- El menú va a 60 Hz, o a 50 Hz según **TV output**.
-- No apaga la pantalla de la Pocket aunque se marque esa opción.
-- El SNAC solo se activa en la pestaña PADS (y en la prueba de la GunCon).
+- Its analog output uses the configuration it started with (except on CRT).
+- The menu runs at 60 Hz, or 50 Hz depending on **TV output**.
+- It does not blank the Pocket screen even if that option is marked.
+- SNAC is only active on the PADS tab (and in the GunCon test).
 
-## Formato de `analogizer.bin`
+## `analogizer.bin` format
 
 4 bytes, little-endian:
 
-| Bits | Campo |
+| Bits | Field |
 |---|---|
-| 4:0 | Mando SNAC (0x15 = N64) |
-| 5 | Analogizer activado |
-| 9:6 | Asignación de mandos |
-| 13:10 | Salida de vídeo |
-| 14 | Apagar la pantalla de la Pocket |
-| 15 | OSD en Analogizer |
-| 18:16 | Región |
+| 4:0 | SNAC controller (0x15 = N64) |
+| 5 | Analogizer enabled |
+| 9:6 | Controller assignment |
+| 13:10 | Video output |
+| 14 | Blank the Pocket screen |
+| 15 | OSD on Analogizer |
+| 18:16 | Region |
 
-Mismas reglas que la herramienta oficial: con Analogizer desactivado se graban
-cuatro ceros; con SNAC en `None` la asignación es 0.
+Same rules as the official tool: with Analogizer disabled four zeroes are written;
+with SNAC at `None` the assignment is 0.
 
-## Formato de `crtcfg.bin` (jtcores)
+## `crtcfg.bin` format (jtcores)
 
-4 bytes, el primero es el más alto:
+4 bytes, the first one is the most significant:
 
-| Bits | Campo |
+| Bits | Field |
 |---|---|
-| 31 | Salida analógica activada |
+| 31 | Analog output enabled |
 | 30, 29, 28, 27 | Bypass, YPbPr, Y/C, PAL |
-| 25, 23 | Sincronismo compuesto, SOG |
+| 25, 23 | Composite sync, SOG |
 | 22:21, 20 | Scanlines, scandoubler |
-| 16:12 | Mando SNAC (el bit 16 pone el adaptador en configuración B) |
+| 16:12 | SNAC controller (bit 16 puts the adapter in configuration B) |
 
-Ejemplo: RGBS con mando SNES es `82 00 30 00`. Sacado del código de
-[jtcores](https://github.com/jotego/jtcores) (`jtframe_pocket_base.sv`,
-`bin/jtcrtcfg.py`) y contrastado con
+Example: RGBS with a SNES pad is `82 00 30 00`. Taken from the
+[jtcores](https://github.com/jotego/jtcores) code (`jtframe_pocket_base.sv`,
+`bin/jtcrtcfg.py`) and cross-checked with
 [pocket-plugin-jotego-analogizer-config](https://github.com/mattpannella/pocket-plugin-jotego-analogizer-config).
 
-## Avisos de compatibilidad
+## Compatibility warnings
 
-- **Teclado PS/2 y jtcores:** en configuración A, jtframe
-  (`jtframe_analogizer.v`) usa siempre el pin 30 del cartucho como salida, y con
-  el adaptador PS/2 esa línea es el reloj del teclado. **Desenchufa el teclado y
-  el ratón PS/2 antes de abrir un jtcore.**
-- **N64 y jtcores:** el código 0x15 no existe en jtframe, que lo tomaría como
-  configuración B. El configurador nunca lo escribe en `crtcfg.bin`; aun así,
-  desenchufa los mandos N64 antes de abrir un jtcore.
-- **N64 (0x15):** el módulo Analogizer de los repositorios que he revisado no
-  implementa N64. Un core sin soporte que use `conf_AB = (tipo >= 16)` (como el
-  de Xain'd Sleena) tratará 0x15 como configuración B y pondrá el **pin 31 del
-  cartucho como salida**. No conectes mandos N64 con un core que no los soporte.
-- **Scanlines 75 % y HQ2x (tipos 8 y 9):** el repositorio oficial `Analogizer`
-  (commit f76fa6c) los trata como RGBS y RGsB. Xain'd Sleena los trata como
-  scandoubler. Lo que salga depende de cada core.
-- **31 kHz:** en simulación, el scandoubler del módulo deja negras las 2 últimas
-  columnas de las 320.
+- **PS/2 keyboard and jtcores:** in configuration A, jtframe
+  (`jtframe_analogizer.v`) always drives cartridge pin 30 as an output, and with
+  the PS/2 adapter that line is the keyboard clock. **Unplug the PS/2 keyboard and
+  mouse before opening a jtcore.**
+- **N64 and jtcores:** code 0x15 does not exist in jtframe, which would take it as
+  configuration B. The configurator never writes it to `crtcfg.bin`; even so,
+  unplug the N64 pads before opening a jtcore.
+- **N64 (0x15):** the Analogizer module in the repositories I checked does not
+  implement N64. A core without support that uses `conf_AB = (type >= 16)` (as
+  the Xain'd Sleena one does) will treat 0x15 as configuration B and drive
+  **cartridge pin 31 as an output**. Do not connect N64 pads with a core that does
+  not support them.
+- **Scanlines 75 % and HQ2x (types 8 and 9):** the official `Analogizer`
+  repository (commit f76fa6c) treats them as RGBS and RGsB. Xain'd Sleena treats
+  them as scandoubler. What comes out depends on each core.
+- **31 kHz:** in simulation, the module's scandoubler leaves the last 2 of the 320
+  columns black.
 
-## Para desarrolladores
+## For developers
 
-### Compilar y empaquetar
+### Building and packaging
 
-1. Abre `src/fpga/ap_core.qpf` en Quartus y compila. Sale
+1. Open `src/fpga/ap_core.qpf` in Quartus and compile. The result is
    `src/fpga/output_files/ap_core.rbf`.
-2. Empaqueta: `pack.bat` (Windows) o `bash pack.sh` (Linux). Invierte los bits del
-   `.rbf` y genera la carpeta `release/` y un `.zip`.
+2. Package: `pack.bat` (Windows) or `bash pack.sh` (Linux). It reverses the bits
+   of the `.rbf` and creates the `release/` folder and a `.zip`.
 
-### Estructura
+### Layout
 
 ```
-src/fpga/core/core_top.v              interfaz APF, bridge, mandos y salidas
-src/fpga/core/cfgtool/cfg_file.sv     carga y guardado (comandos 0192 y 0184)
-src/fpga/core/cfgtool/jt_pkg.sv       formato de crtcfg.bin y equivalencias
-src/fpga/core/cfgtool/menu_ctrl.sv    estado del menu, resumen, avisos y pruebas
-src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
-src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
-src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
-src/fpga/core/cfgtool/test_pattern.sv cartas
-src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
-src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
-src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.json)
-src/fpga/analogizer/guncon_sio.sv     sondeo de la GunCon (SIO de PSX)
-src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
-src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
-src/fpga/analogizer/                  modulo Analogizer (ver abajo)
-tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
-tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
-tools/logo_shape.py                   simbolo de Analogizer, comun a los dos generadores
-tools/fonts/                          Space Grotesk (licencia OFL)
-dist/                                 JSON e imagenes del core
-sim/ui/run_ui.sh                      prueba de la interfaz y los timings
-sim/run.sh                            simulacion del core completo
-sim/mouse/run.sh                      prueba del raton PS/2 con el modulo SNAC real
-sim/gun/run.sh                        prueba de la GunCon con un modelo de pistola
+src/fpga/core/core_top.v              APF interface, bridge, controls and outputs
+src/fpga/core/cfgtool/cfg_file.sv     loading and saving (commands 0192 and 0184)
+src/fpga/core/cfgtool/jt_pkg.sv       crtcfg.bin format
+src/fpga/core/cfgtool/menu_ctrl.sv    menu state, summary, notices and tests
+src/fpga/core/cfgtool/ui_view.sv      screen drawing
+src/fpga/core/cfgtool/ui_top.sv       menu, view and timing glue
+src/fpga/core/cfgtool/video_timing.sv 240p, NTSC and PAL
+src/fpga/core/cfgtool/test_pattern.sv test patterns
+src/fpga/core/cfgtool/splash_layer.sv splash screen
+src/fpga/core/cfgtool/gun_test.sv     GunCon test
+src/fpga/core/cfgtool/opt_regs.sv     Pocket menu settings (interact.json)
+src/fpga/analogizer/guncon_sio.sv     GunCon polling (PSX SIO)
+src/fpga/core/cfgtool/ui_pkg.sv, data/  generated by tools/gen_ui.py
+src/fpga/core/n64/                    reading of 4 N64 pads (Joybus)
+src/fpga/analogizer/                  Analogizer module (see below)
+tools/gen_ui.py, font8.py             screens, characters and colours (Pillow)
+tools/gen_art.py                      platform, icon and splash images (cairocffi)
+tools/logo_shape.py                   Analogizer symbol, shared by both generators
+tools/fonts/                          Space Grotesk (OFL licence)
+dist/                                 core JSON files and images
+sim/ui/run_ui.sh                      user interface and timing tests
+sim/run.sh                            full core simulation
+sim/mouse/run.sh                      PS/2 mouse test with the real SNAC module
+sim/gun/run.sh                        GunCon test with a light gun model
 ```
 
-Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
+The Pocket images are greyscale: there can be no colour there.
 
-### Módulo Analogizer usado
+### Analogizer module used
 
-Es la carpeta `src/fpga/analogizer` de `Analogizer_openFPGA-XaindSleena`
-(commit 8b3421b), con estos cambios:
+It is the `src/fpga/analogizer` folder of `Analogizer_openFPGA-XaindSleena`
+(commit 8b3421b), with these changes:
 
-- En `openFPGA_Pocket_Analogizer.v`, las entradas `i_jb_*` (pines de datos como
-  colector abierto, para N64) e `i_csync_ext*` (sincronismo compuesto de fuera,
-  para NTSC y PAL). Con ambas a 0 se comporta como el original.
-- `ps2_mouse.sv`, nuevo, instanciado en el módulo SNAC: inicializa el ratón,
-  detecta la rueda y el enchufado en caliente, y abandona si no hay ratón para no
-  dejar ocupado el bank0.
-- `guncon_sio.sv`, nuevo, instanciado en el módulo SNAC: con `i_gun_ena` sustituye
-  al controlador PSX en los mismos pines.
-- Retirados los ficheros que no se usaban (`csync.v`, `sync_fix.v`, `uart_tx.v`,
-  `scanlines.v`, `scandoubler.v`, `yc_out.sv`) y el código comentado.
+- In `openFPGA_Pocket_Analogizer.v`, the `i_jb_*` inputs (data pins as open
+  drain, for N64) and `i_csync_ext*` (external composite sync, for NTSC and PAL).
+  With both at 0 it behaves like the original.
+- `ps2_mouse.sv`, new, instantiated in the SNAC module: initialises the mouse,
+  detects the wheel and hot plugging, and gives up if there is no mouse so bank0
+  is not left busy.
+- `guncon_sio.sv`, new, instantiated in the SNAC module: with `i_gun_ena` it
+  replaces the PSX controller on the same pins.
+- Unused files (`csync.v`, `sync_fix.v`, `uart_tx.v`, `scanlines.v`,
+  `scandoubler.v`, `yc_out.sv`) and commented-out code removed.
 
-La carpeta del repositorio oficial (commit f76fa6c) no compila: en `hq2x.sv` a
-`hq2x_buf` le falta su `endmodule`.
+The folder in the official repository (commit f76fa6c) does not compile:
+`hq2x_buf` in `hq2x.sv` is missing its `endmodule`.
 
-Algunos módulos de terceros de esa carpeta son GPL: revisa las cabeceras antes de
-publicar el repositorio.
+Some third-party modules in that folder are GPL: check the headers before
+publishing the repository.
 
-### Verificación
+### Verification
 
-Todo en simulación, con Verilator 5:
+All in simulation, with Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 238 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 2750 comprobaciones sin fallos, con el
-  periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
-  modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
-- **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
-  módulo SNAC real y un modelo de ratón (el teclado es un sustituto).
-- **GunCon** (`sim/gun/run.sh`): 132 comprobaciones sin fallos, con la interfaz,
-  el módulo SNAC real y un modelo de pistola que mide el haz a partir del
-  sincronismo del puerto link: el punto de mira cae donde apunta (±1 px). El
-  modelo es una idealización; **falta probar con la pistola de verdad**.
-- **Salida analógica** con el módulo Analogizer real (sin SNAC), leyendo los pines
-  con la pantalla del menú: RGBS y RGsB idénticos píxel a píxel; YPbPr y Y/C con
-  la luminancia correcta (el color no se ha medido); scandoubler y HQ2x a 31,4 kHz.
+- **Interface and timings** (`sim/ui/run_ui.sh`): 302 checks, no failures.
+- **Full core** (`sim/run.sh`): 2736 checks, no failures, with the APF bridge
+  peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
+  the data table and the SNAC module are stand-ins.
+- **PS/2 mouse** (`sim/mouse/run.sh`): 126 checks, no failures, with the real SNAC
+  module and a mouse model (the keyboard is a stand-in).
+- **GunCon** (`sim/gun/run.sh`): 132 checks, no failures, with the interface, the
+  real SNAC module and a gun model that times the beam from the link port sync:
+  the crosshair lands where it aims (±1 px). The model is an idealisation; **it
+  still has to be tried with a real gun**.
+- **Analog output** with the real Analogizer module (no SNAC), reading the pins
+  with the menu screen: RGBS and RGsB identical pixel by pixel; YPbPr and Y/C
+  with correct luminance (colour was not measured); scandoubler and HQ2x at
+  31.4 kHz.
+- **jtcores**: both files are saved, separately and together, and read back in the
+  core simulation, and the bytes of `crtcfg.bin` match those of the existing
+  tools. **Not tried with any jtcore.** It is also not confirmed on a Pocket that
+  listing `jtpatreon` as a platform of the core works as the documentation says,
+  nor whether the Pocket creates missing folders.
 
-- **jtcores**: los dos archivos se guardan y se vuelven a leer en la simulación
-  del core, y los bytes de `crtcfg.bin` coinciden con los de las herramientas que
-  ya existen. **No se ha probado con ningún jtcore.** Tampoco está confirmado en
-  una Pocket que dejar `jtpatreon` como plataforma del core funcione como dice la
-  documentación, ni si la Pocket crea las carpetas que falten.
-
-**No está compilado en Quartus ni probado en una Pocket, en un CRT ni con mandos.**
+**Not compiled in Quartus, nor tried on a Pocket, a CRT or with controllers.**

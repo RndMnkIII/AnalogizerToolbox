@@ -514,7 +514,7 @@ def build_pages():
 
     # ---- GENERAL
     s = pages[4]
-    for row, label, sub in ((9, "Enable Analogizer", "Off: both files are all zeroes"),
+    for row, label, sub in ((9, "Enable Analogizer", "Off: the file is all zeroes"),
                             (12, "Keep the Pocket screen on", "Off: LCD blank while in use"),
                             (15, "Core OSD on Analogizer output", "When the core supports it")):
         s.text(row, 7, label)
@@ -552,10 +552,10 @@ def build_pages():
 
 
 # ----------------------------------------------------------- pestana jtcores
-# dos columnas de 11 opciones; la primera de cada una es "igual que"
-JT_VIDEO = ["Same as VIDEO", "RGBS", "RGsB", "YPbPr", "Y/C NTSC", "Y/C PAL",
+# dos columnas de 10 opciones, independientes de las de analogizer.bin
+JT_VIDEO = ["RGBS", "RGsB", "YPbPr", "Y/C NTSC", "Y/C PAL",
             "Scandbl. 0%", "Scandbl. 25%", "Scandbl. 50%", "Scandbl. 75%", "Video off"]
-JT_SNAC = ["Same as SNAC", "None", "DB15", "NES", "SNES", "PCE 2 buttons",
+JT_SNAC = ["None", "DB15", "NES", "SNES", "PCE 2 buttons",
            "PCE 6 buttons", "PCE Multitap", "DB15 Fast", "SNES swap", "PlayStation"]
 JT_ROW0 = 9                  # fila de la primera opcion
 JT_RV, JT_RS = 21, 22        # lo que se grabara: video y SNAC
@@ -569,9 +569,10 @@ def build_jt_page():
     s.text(8, 5, "VIDEO", "CYAN")
     s.text(8, 24, "SNAC", "CYAN")
     for col, names in ((5, JT_VIDEO), (24, JT_SNAC)):
-        assert len(names) == 11 and max(map(len, names)) <= 14
+        assert len(names) == 10 and max(map(len, names)) <= 14
         for n, label in enumerate(names):
             s.text(JT_ROW0 + n, col, label)
+    s.text(19, 3, "Separate from analogizer.bin", "GREY")
     s.text(20, 3, "WRITTEN FOR THE JTCORES:", "AMB")
     s.text(JT_RV, 3, "Video", "CYAN")
     s.text(JT_RS, 3, "SNAC", "CYAN")
@@ -716,7 +717,7 @@ def build_info_pages():
     none.text(10, 8, "on this SD card yet.")
     for row, step, text in ((13, "1", "Press A to open the menu"),
                             (15, "2", "Choose your settings"),
-                            (17, "3", "Press START to create the files")):
+                            (17, "3", "Press START to create the file")):
         none.glyph(row, 4, f"BTN_{step}", "AMB")
         none.text(row, 6, text)
     none.text(20, 4, "Nothing is written until you", "GREY")

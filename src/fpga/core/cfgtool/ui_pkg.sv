@@ -322,7 +322,7 @@ package ui_pkg;
             3'd4: last_item = 5'd2;
             3'd5: last_item = 5'd0;
             3'd6: last_item = 5'd9;
-            3'd7: last_item = 5'd21;
+            3'd7: last_item = 5'd19;
             default: last_item = 5'd0;
         endcase
     endfunction

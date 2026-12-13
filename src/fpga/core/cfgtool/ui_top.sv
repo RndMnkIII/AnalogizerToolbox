@@ -39,6 +39,7 @@ module ui_top #(
     output wire        save_tgl,
     output wire [31:0] save_word,
     output wire [31:0] save_word2,
+    output wire [1:0]  save_mask,     // [0] analogizer.bin, [1] crtcfg.bin
     input  wire        done_tgl,
     input  wire [1:0]  res_stage,
     input  wire [2:0]  res_code,
@@ -110,7 +111,7 @@ module ui_top #(
     wire [31:0] composed, jt_composed, jt_disk;
     wire [3:0]  jt_vsel, jt_ssel, jt_video;
     wire [4:0]  jt_snac;
-    wire        jt_ok;
+    wire        jt_ok, unsaved;
 
     wire        gun_pal, gun_comp, gun_arm, gun_clr, gun_hit, gun_ovl;
     wire        cal_set;
@@ -155,6 +156,7 @@ module ui_top #(
         .loaded(loaded), .on_disk(on_disk), .file_word(file_word),
         .on_disk2(on_disk2), .file_word2(file_word2),
         .save_tgl(save_tgl), .save_word(save_word), .save_word2(save_word2),
+        .save_mask(save_mask), .unsaved(unsaved),
         .done_tgl(done_tgl), .res_stage(res_stage), .res_code(res_code), .res_file(res_file),
         .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),
         .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk),
@@ -189,7 +191,7 @@ module ui_top #(
         .msg(msg), .err_code(err_code),
         .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),
-        .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk),
+        .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk), .unsaved(unsaved),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),

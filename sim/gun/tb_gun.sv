@@ -42,7 +42,7 @@ module tb_gun;
     ui_top #(.SPLASH_FRAMES(8'd0)) u_ui (
         .clk_vid(clk_vid), .rst(rst), .keys(keys),
         .loaded(1'b1), .on_disk(1'b1), .file_word(file_word), .on_disk2(1'b0), .file_word2(32'd0),
-        .save_tgl(), .save_word(), .save_word2(), .done_tgl(1'b0), .res_stage(2'd0), .res_code(3'd0),
+        .save_tgl(), .save_word(), .save_word2(), .save_mask(), .done_tgl(1'b0), .res_stage(2'd0), .res_code(3'd0),
         .res_file(1'b0),
         .port_btn(64'd0), .port_present(4'd0), .pk_btn(64'd0), .pk_type(16'h0001),
         .sticks(64'd0), .kbd_code(8'd0), .mouse(32'd0),

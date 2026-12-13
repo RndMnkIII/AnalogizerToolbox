@@ -346,7 +346,7 @@ int main(int argc, char** argv) {
         };
         start(0, 0);
         CHECK(t->d_info && !t->d_disk_ok, "resumen sin fichero");
-        CHECK(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the files"),
+        CHECK(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the file"),
               "texto sin fichero");
         CHECK(!has(24, "NOT SAVED"), "sin fichero no hay 'cambios'");
         capture("23_resumen_sin_fichero");
@@ -379,123 +379,183 @@ int main(int argc, char** argv) {
         t->on_disk = 1;
     }
 
-    // jtcores: crtcfg.bin.  Los valores de referencia son los que escriben las
-    // herramientas de los jtcores (jtcrtcfg.py / pocket-plugin de pupdate)
+    // jtcores: crtcfg.bin, independiente de analogizer.bin.  Los valores de
+    // referencia son los que escriben las herramientas de los jtcores
+    // (jtcrtcfg.py / pocket-plugin de pupdate)
     printf("jtcores (crtcfg.bin):\n");
     {
+        static int has_a;
         auto start = [](uint32_t w, int has_jt, uint32_t jt) {
-            t->rst = 1; t->loaded = 0; t->keys = 0; t->on_disk = 1; t->file_word = w;
+            t->rst = 1; t->loaded = 0; t->keys = 0; t->on_disk = has_a; t->file_word = w;
             t->on_disk2 = has_jt; t->file_word2 = jt;
             run(50); t->rst = 0; mon_frames = 0; mon_lines = 0;   // el cuadro cortado no cuenta
             run(50); t->loaded = 1; run(3000);
             press(KA);                                // salta la bienvenida
         };
         auto word = [](uint32_t video, uint32_t snac) { return (video << 10) | (1u << 5) | snac; };
-
-        // "igual que" para todos los modos de video y todos los mandos
+        auto save = []() { press(START); run(5000); };
+        auto to = [](int item) {                      // cursor a la opcion 'item'
+            for (int i = 0; i < 24 && t->d_cur != item; i++) press(DOWN);
+            CHECK(t->d_cur == item, "cursor %d, queria %d", t->d_cur, item);
+        };
         static const uint32_t v_ref[10] = { 0x82000000u, 0xC0800000u, 0xA0800000u, 0x90000000u, 0x98000000u,
-                                            0x80100000u, 0x80300000u, 0x80500000u, 0x80700000u, 0x80100000u };
+                                            0x80100000u, 0x80300000u, 0x80500000u, 0x80700000u, 0x00000000u };
+        static const uint32_t s_code[10] = { 0,1,2,3,4,5,6,9,0xB,0x10 };
+        has_a = 1;
+
+        // sin crtcfg.bin: RGBS sin SNAC, ponga lo que ponga analogizer.bin
         for (uint32_t v = 0; v < 10; v++) {
-            start(word(v, 0), 0, 0);
-            CHECK(t->d_jt == v_ref[v], "video %u: %08x", v, t->d_jt);
-        }
-        static const uint32_t s_in[17]  = { 0,1,2,3,4,5,6,9,0xB,0xC,0xD,0xE,0xF,0x11,0x13,0x14,0x15 };
-        static const uint32_t s_out[17] = { 0,1,2,3,4,5,6,9,0xB,0,  0,  0,  0,  0x10,0x10,0,   0    };
-        for (int i = 0; i < 17; i++) {
-            start(word(0, s_in[i]), 0, 0);
-            CHECK(t->d_jt == (0x82000000u | (s_out[i] << 12)), "SNAC %02x: %08x", s_in[i], t->d_jt);
+            start(word(v, v), 0, 0);
+            CHECK(t->d_jt == 0x82000000u, "video %u no debe influir: %08x", v, t->d_jt);
         }
         start(0, 0, 0);                               // Analogizer desactivado
-        CHECK(t->d_jt == 0, "desactivado: %08x", t->d_jt);
+        CHECK(t->d_jt == 0x82000000u, "desactivado no influye: %08x", t->d_jt);
 
-        // YPbPr + PlayStation sin crtcfg.bin
-        const uint32_t w = word(2, 0x11);
+        // lo que se lee de crtcfg.bin
+        const uint32_t w = word(2, 0x11);             // YPbPr + PlayStation analogico
+        for (int v = 0; v < 10; v++) {
+            start(w, 1, v_ref[v]);
+            CHECK(t->d_jt_vsel == v && t->d_jt_ssel == 0 && t->d_jt == v_ref[v], "leer video %d: %d %08x",
+                  v, t->d_jt_vsel, t->d_jt);
+        }
+        for (int i = 0; i < 10; i++) {
+            start(w, 1, 0x82000000u | (s_code[i] << 12));
+            CHECK(t->d_jt_ssel == i && t->d_jt == (0x82000000u | (s_code[i] << 12)), "leer SNAC %02x: %d",
+                  s_code[i], t->d_jt_ssel);
+        }
+        start(w, 1, 0x82013000u);
+        CHECK(t->d_jt_ssel == 9, "PSX 0x13 es PlayStation: %d", t->d_jt_ssel);
+        start(w, 1, 0x82015000u);
+        CHECK(t->d_jt_ssel == 0 && t->d_jt == 0x82000000u, "un 0x15 no se vuelve a escribir: %08x", t->d_jt);
+
+        // cada opcion de la pestana escribe el valor de referencia
         start(w, 0, 0);
-        CHECK(t->d_info && has(20, "Not found: START will create it") && !has(22, "File bytes"),
+        CHECK(t->d_info && has(20, "Not found: save it in the JT tab") && !has(22, "File bytes"),
               "resumen sin crtcfg.bin");
         CHECK(!has(24, "NOT SAVED"), "sin crtcfg.bin no hay 'cambios'");
         press(KA);
-        CHECK(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
+        CHECK(has(28, "FILE LOADED"), "en las pestanas de analogizer.bin no se menciona crtcfg.bin");
         press(L1);
         CHECK(t->d_page == 7 && t->d_cur == 0 && has(7, "JTCORES  crtcfg.bin"), "pestana JT %d", t->d_page);
-        CHECK(t->d_jt == 0xA0810000u && t->d_jt_vsel == 0 && t->d_jt_ssel == 0, "auto %08x", t->d_jt);
-        CHECK(has(21, "YPbPr component") && has(21, "ON") && has(22, "PlayStation digital"),
-              "lo que se grabara");
-        CHECK(!has(23, "jtcores") && !has(24, "jtcores"), "sin notas");
-        CHECK(has(28, "A0810000"), "bytes de crtcfg.bin en la linea de estado");
-        capture("28_jt_auto");
-        press(START); run(5000);
-        CHECK(t->save_word == w && t->save_word2 == 0xA0810000u && t->d_msg == 5,
-              "grabados los dos: %08x %08x msg %d", t->save_word, t->save_word2, t->d_msg);
-        press(DOWN); press(KA);                       // columna VIDEO: RGBS
-        CHECK(t->d_jt_vsel == 1 && t->d_jt == 0x82010000u, "RGBS a mano %08x", t->d_jt);
-        CHECK(has(28, "NOT SAVED: PRESS START"), "cambio sin grabar");
-        CHECK(has(24, "FOR jtcores: MOVE THE SOG SWITCH"), "aviso SOG");
-        for (int i = 0; i < 14; i++) press(DOWN);
-        CHECK(t->d_cur == 15, "cursor %d", t->d_cur);
-        press(KA);                                    // columna SNAC: SNES
-        CHECK(t->d_jt_ssel == 4 && t->d_jt == 0x82003000u, "RGBS + SNES = 82 00 30 00 (%08x)", t->d_jt);
-        CHECK(has(22, "SNES") && has(23, "OTHER SNAC PAD: SWAP IT"), "nota de cambio de mando");
-        CHECK(has(24, "FOR jtcores: MOVE SOG AND A/B"), "aviso de los dos interruptores");
+        CHECK(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
+        CHECK(has(19, "Separate from analogizer.bin") && has(9, "RGBS") && !has(9, "Same as"), "opciones");
+        CHECK(has(21, "RGBS") && has(22, "None"), "lo que se grabara");
+        CHECK(!has(23, "jtcores") && has(24, "FOR jtcores: MOVE THE SOG SWITCH"), "aviso frente a YPbPr");
+        CHECK(has(28, "82000000"), "bytes de crtcfg.bin en la linea de estado");
+        capture("28_jt_inicial");
+        for (int v = 9; v >= 0; v--) {
+            to(v); press(KA);
+            CHECK(t->d_jt == v_ref[v], "opcion video %d: %08x", v, t->d_jt);
+        }
+        for (int i = 9; i >= 0; i--) {
+            to(10 + i); press(KA);
+            CHECK(t->d_jt == (0x82000000u | (s_code[i] << 12)), "opcion SNAC %d: %08x", i, t->d_jt);
+        }
         CHECK(t->d_composed == w, "analogizer.bin no cambia: %08x", t->d_composed);
-        capture("29_jt_manual");
-        press(SEL); CHECK(t->d_info && has(20, "YPbPr") && has(24, "NOT SAVED"), "resumen: lo de la tarjeta");
-        press(KA);
-        press(START); run(5000);
-        CHECK(t->save_word2 == 0x82003000u && t->d_msg == 5, "grabado %08x", t->save_word2);
-        // el cursor recorre las dos columnas en circulo
-        for (int i = 0; i < 15; i++) press(UP);
-        CHECK(t->d_cur == 0, "cursor %d", t->d_cur);
-        press(UP); CHECK(t->d_cur == 21, "da la vuelta (%d)", t->d_cur);
-        press(KA); CHECK(t->d_jt_ssel == 10 && t->d_jt == 0x82010000u, "PlayStation %08x", t->d_jt);
+        press(DOWN); press(DOWN);
+        for (int i = 0; i < 24 && t->d_cur != 0; i++) press(DOWN);
+        press(UP); CHECK(t->d_cur == 19, "da la vuelta (%d)", t->d_cur);
 
-        // al volver a arrancar se respeta lo que diga crtcfg.bin
+        // cada START graba solo lo suyo
+        start(w, 0, 0); press(KA);
+        press(DOWN); press(KA);                       // VIDEO principal: RGsB
+        CHECK(has(28, "NOT SAVED"), "cambio en analogizer.bin");
+        save();
+        CHECK(t->save_mask == 1 && t->save_word == word(1, 0x11) && t->d_msg == 5, "solo analogizer.bin: %d %d",
+              t->save_mask, t->d_msg);
+        press(SEL); CHECK(has(20, "Not found"), "crtcfg.bin sigue sin existir"); press(KA);
+        CHECK(t->d_jt == 0x82000000u, "cambiar VIDEO no toca JT: %08x", t->d_jt);
+        press(L1); save();
+        CHECK(t->save_mask == 2 && t->save_word2 == 0x82000000u && t->d_msg == 5, "solo crtcfg.bin: %d %08x",
+              t->save_mask, t->save_word2);
+        press(SEL); CHECK(has(20, "RGBS") && has(22, "82 00 00 00") && has(10, "RGsB"), "los dos, distintos");
+        press(KA);
+        to(1); press(KA);                             // JT: RGsB
+        press(RIGHT); CHECK(t->d_page == 0 && has(28, "NOT SAVED"), "el cambio de JT se avisa en otra pestana");
+        press(SEL); CHECK(has(24, "NOT SAVED") && has(20, "RGBS"), "resumen: lo de la tarjeta"); press(KA);
+        save();
+        CHECK(t->save_mask == 2 && t->save_word2 == 0xC0800000u && t->d_msg == 5, "desde VIDEO, solo JT: %d",
+              t->save_mask);
+        press(DOWN); press(DOWN); press(KA);          // principal: YPbPr
+        press(L1); to(2); press(KA);                  // JT: YPbPr
+        save();
+        CHECK(t->save_mask == 3 && t->d_msg == 5, "cambiados los dos: %d", t->save_mask);
+        for (int i = 0; i < 4; i++) press(RIGHT);      // REG: cambiar y deshacer
+        CHECK(t->d_page == 3, "pestana %d", t->d_page);
+        to(2); press(KA); to(0); press(KA);
+        CHECK(has(28, "FILE LOADED") || has(28, "SAVED OK"), "deshecho: nada pendiente");
+
+        // al volver a arrancar cada uno conserva lo suyo, aunque coincidan
+        start(w, 1, 0xA0800000u);
+        CHECK(t->d_jt_vsel == 2 && !has(24, "NOT SAVED"), "coincide con VIDEO");
+        press(KA); press(DOWN); press(KA);            // principal: RGsB
+        CHECK(t->d_jt == 0xA0800000u && t->d_composed == word(1, 0x11), "JT no sigue a VIDEO: %08x", t->d_jt);
         start(w, 1, 0x82003000u);
-        CHECK(t->d_jt_vsel == 1 && t->d_jt_ssel == 4 && t->d_jt == 0x82003000u, "leido %d %d %08x",
-              t->d_jt_vsel, t->d_jt_ssel, t->d_jt);
+        CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 3, "leido %d %d", t->d_jt_vsel, t->d_jt_ssel);
         CHECK(has(20, "RGBS") && has(21, "SNES") && has(22, "82 00 30 00"), "resumen: crtcfg.bin");
         CHECK(!has(24, "NOT SAVED"), "nada pendiente");
         capture("30_resumen_jt");
         press(KA); CHECK(has(28, "FILE LOADED"), "estado con los dos ficheros");
-        // lo que coincide con analogizer.bin queda en "igual que"
-        start(w, 1, 0xA0810000u);
-        CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 0, "auto al leer %d %d", t->d_jt_vsel, t->d_jt_ssel);
-        start(w, 1, 0x00000000u);                     // jtcores sin salida analogica
-        CHECK(t->d_jt_vsel == 10 && t->d_jt_ssel == 1 && t->d_jt == 0, "video off y None: %d %d",
-              t->d_jt_vsel, t->d_jt_ssel);
-        CHECK(has(20, "Video off") && has(21, "None"), "resumen: video off");
-        start(w, 1, 0x80003000u);                     // valor que no escribe ninguna herramienta
+        press(L1);
+        CHECK(has(23, "OTHER SNAC PAD: SWAP IT") && has(24, "FOR jtcores: MOVE SOG AND A/B"), "avisos");
+        capture("29_jt_distinto");
+
+        // valor que no escribe ninguna herramienta: solo se toca desde JT
+        start(w, 1, 0x80003000u);
         CHECK(has(20, "UNKNOWN (0x80)") && has(21, "SNES"), "resumen: video desconocido");
-        CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 4, "desconocido => igual que VIDEO");
-        press(KA); CHECK(has(28, "NOT SAVED"), "y queda pendiente de grabar");
+        press(KA); CHECK(has(28, "FILE LOADED"), "desde VIDEO no hay nada pendiente");
+        save(); CHECK(t->save_mask == 1, "START en VIDEO no toca crtcfg.bin: %d", t->save_mask);
+        press(L1); CHECK(has(28, "NOT SAVED"), "en JT si se avisa");
+        save(); CHECK(t->save_mask == 2 && t->save_word2 == 0x82003000u, "regrabado: %d %08x",
+                      t->save_mask, t->save_word2);
+
+        // sin analogizer.bin
+        has_a = 0;
+        start(0, 1, 0x82003000u);
+        press(KA); CHECK(has(28, "NO FILE: PRESS START"), "falta analogizer.bin");
+        CHECK(t->d_jt == 0x82003000u, "crtcfg.bin no pasa a las otras pestanas: %08x", t->d_jt);
+        CHECK(t->d_composed == 0x20u, "valores por defecto: %08x", t->d_composed);
+        press(L1); CHECK(has(28, "FILE LOADED"), "JT con su fichero");
+        save(); CHECK(t->save_mask == 2, "START en JT no crea analogizer.bin: %d", t->save_mask);
+        press(RIGHT); CHECK(has(28, "NO FILE: PRESS START"), "sigue sin analogizer.bin");
+        save(); CHECK(t->save_mask == 1, "START en VIDEO lo crea: %d", t->save_mask);
+        start(0, 0, 0); press(KA); save();
+        CHECK(t->save_mask == 1, "sin ficheros, START en VIDEO: %d", t->save_mask);
+        start(0, 0, 0); press(KA); press(L1); to(1); press(KA); save();
+        CHECK(t->save_mask == 2, "sin ficheros, START en JT: %d", t->save_mask);
+        has_a = 1;
 
         // notas
-        start(word(9, 0x15), 0, 0); press(KA); press(L1);
-        CHECK(has(21, "Scandoubler 0%") && has(23, "SNAC TYPE NOT IN jtcores"), "N64 + HQ2x");
-        for (int i = 0; i < 14; i++) press(DOWN);     // SNAC: NES a mano
-        press(KA); CHECK(has(23, "UNPLUG THE N64 PADS FOR jtcores"), "N64 con otro mando");
-        start(word(9, 0), 0, 0); press(KA); press(L1);
-        CHECK(has(23, "NO HQ2x IN jtcores"), "HQ2x");
+        start(word(0, 0x15), 0, 0); press(KA); press(L1);
+        CHECK(has(23, "UNPLUG THE N64 PADS FOR jtcores"), "N64");
         start(word(0, 0x0C), 0, 0); press(KA); press(L1);
-        CHECK(has(23, "SNAC TYPE NOT IN jtcores") && t->d_jt == 0x82000000u, "PS/2 => None");
-        for (int i = 0; i < 14; i++) press(DOWN);
-        press(KA); CHECK(has(23, "UNPLUG PS/2 KBD/MOUSE FOR jtcores") && t->d_jt == 0x82002000u,
-                         "PS/2 con NES a mano %08x", t->d_jt);
+        CHECK(has(23, "UNPLUG PS/2 KBD/MOUSE FOR jtcores"), "PS/2");
         capture("31_jt_ps2");
-        start(0, 0, 0); press(KA); press(L1);
-        CHECK(has(23, "ANALOGIZER OFF") && has(21, "Video off"), "desactivado");
+        start(word(0, 1), 0, 0); press(KA); press(L1);
+        CHECK(!has(23, "jtcores") && !has(24, "FOR jtcores"), "DB15 y None: sin avisos");
+        to(13); press(KA); CHECK(has(23, "OTHER SNAC PAD: SWAP IT"), "otro mando");
 
         // error al grabar el segundo fichero: el primero queda grabado
         start(word(0, 3), 0, 0); press(KA);
+        for (int i = 0; i < 3; i++) press(RIGHT);     // principal: otra region
+        press(DOWN); press(KA);
+        for (int i = 0; i < 4; i++) press(L1);
+        to(2); press(KA);                             // JT: YPbPr
         t->res_stage = 1; t->res_code = 4; t->res_file = 1;
-        press(START); run(5000);
-        CHECK(has(28, "ERROR 4 ON crtcfg.bin"), "error en crtcfg.bin");
-        press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(20, "Not found"),
-                          "analogizer.bin si quedo");
+        save();
+        CHECK(t->save_mask == 3 && has(28, "ERROR 4 ON crtcfg.bin"), "error en crtcfg.bin");
+        press(SEL); CHECK(has(15, "Auto detect, else PAL") && has(20, "Not found"), "analogizer.bin si quedo");
         press(KA);
         t->res_stage = 0; t->res_code = 0; t->res_file = 0;
-        press(START); run(5000);
-        CHECK(has(28, "SAVED OK"), "al repetir, bien");
+        save();
+        CHECK(t->save_mask == 2 && has(28, "SAVED OK"), "al repetir solo lo que falta: %d", t->save_mask);
+        // y si falla un guardado solo de crtcfg.bin, analogizer.bin no se da por grabado
+        start(word(0, 3), 0, 0); press(KA); press(L1);
+        t->res_stage = 2; t->res_code = 2; t->res_file = 1;
+        save();
+        CHECK(t->save_mask == 2 && has(28, "ERROR 2 ON crtcfg.bin"), "solo crtcfg.bin: %d", t->save_mask);
+        press(SEL); CHECK(has(10, "RGBS") && has(20, "Not found"), "nada cambio en la tarjeta");
+        t->res_stage = 0; t->res_code = 0; t->res_file = 0;
         t->on_disk2 = 0; t->file_word2 = 0;
     }
 

@@ -43,6 +43,7 @@ module ui_view
     input  wire [31:0] jt_composed,
     input  wire        jt_ok,         // crtcfg.bin
     input  wire [31:0] jt_disk,
+    input  wire        unsaved,       // cambios del usuario sin grabar
     input  wire        pad_on,
     input  wire        vt_on,
     input  wire [3:0]  vt_video,
@@ -198,15 +199,12 @@ module ui_view
     localparam [8*38-1:0] T_DIS    = "DISABLED (not used)                   ";
     localparam [8*38-1:0] T_JPS2   = "UNPLUG PS/2 KBD/MOUSE FOR jtcores     ";
     localparam [8*38-1:0] T_JN64   = "UNPLUG THE N64 PADS FOR jtcores       ";
-    localparam [8*38-1:0] T_JNONE  = "SNAC TYPE NOT IN jtcores: NONE USED   ";
     localparam [8*38-1:0] T_JSWAP  = "OTHER SNAC PAD: SWAP IT FOR jtcores   ";
-    localparam [8*38-1:0] T_JHQ2X  = "NO HQ2x IN jtcores: SCANDOUBLER 0%    ";
-    localparam [8*38-1:0] T_JOFF   = "ANALOGIZER OFF: \"SAME AS\" = OFF       ";
     localparam [8*38-1:0] T_JSOG   = "FOR jtcores: MOVE THE SOG SWITCH      ";
     localparam [8*38-1:0] T_JAB    = "FOR jtcores: MOVE THE A/B SWITCH      ";
     localparam [8*38-1:0] T_JBOTH  = "FOR jtcores: MOVE SOG AND A/B         ";
     localparam [8*38-1:0] T_JVOFF  = "Video off                             ";
-    localparam [8*38-1:0] T_NOJT   = "Not found: START will create it       ";
+    localparam [8*38-1:0] T_NOJT   = "Not found: save it in the JT tab      ";
     localparam [8*38-1:0] T_JTSEEN = "crtcfg.bin found: see the JT tab      ";
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
@@ -270,7 +268,7 @@ module ui_view
     // crtcfg.bin en el resumen
     wire [3:0] jf_v     = jt_vdec(jt_disk[31:20]);
     wire [4:0] jf_s     = jt_canon(jt_disk[16:12]);
-    wire       jf_known = (jt_sel_of(jf_s) != 4'd0);
+    wire       jf_known = (jt_sel_of(jf_s) != JS_UNK);
 
     // posicion de un codigo de jtframe en la lista SNAC (PlayStation: digital)
     function automatic [4:0] jt_sidx(input [4:0] code);
@@ -480,7 +478,7 @@ module ui_view
     //------------------------------------------------- pestana JT: notas
     wire       m_ps2   = (snac >= 5'h0C) && (snac <= 5'h0F);
     wire       m_n64   = (snac == 5'h15);
-    wire [4:0] m_auto  = jt_auto_s(1'b1, snac);       // lo que seria "como SNAC"
+    wire [4:0] m_equiv = jt_equiv(snac);              // el mismo mando en jtframe
     wire       jv_sog  = (jt_video == 4'd1) || (jt_video == 4'd2);
     wire       mv_sog  = (video == 4'd1) || (video == 4'd2);
     wire       d_sog   = ena && (jt_video != JV_OFF) && (jv_sog != mv_sog);
@@ -490,13 +488,12 @@ module ui_view
     reg [8*38-1:0] jt_note;
     reg            jt_has;
     always @(*) begin
-        jt_has = 1'b1; jt_note = T_JOFF;
-        if (ena && m_ps2 && jt_snac != 5'd0)                            jt_note = T_JPS2;
-        else if (ena && m_n64 && jt_snac != 5'd0)                       jt_note = T_JN64;
-        else if (ena && jt_ssel == 4'd0 && snac != 5'd0 && m_auto == 5'd0) jt_note = T_JNONE;
-        else if (ena && snac != 5'd0 && jt_snac != 5'd0 && jt_snac != m_auto) jt_note = T_JSWAP;
-        else if (ena && jt_vsel == 4'd0 && video == 4'd9)               jt_note = T_JHQ2X;
-        else if (ena || (jt_vsel != 4'd0 && jt_ssel != 4'd0))           jt_has = 1'b0;
+        // PS/2 y N64 estan enchufados elija lo que se elija para los jtcores
+        jt_has = 1'b1; jt_note = T_JPS2;
+        if (ena && m_ps2)                                                jt_note = T_JPS2;
+        else if (ena && m_n64)                                           jt_note = T_JN64;
+        else if (ena && snac != 5'd0 && jt_snac != 5'd0 && jt_snac != m_equiv) jt_note = T_JSWAP;
+        else                                                             jt_has = 1'b0;
     end
 
     //------------------------------------------------- linea de estado: bytes
@@ -520,7 +517,6 @@ module ui_view
     //------------------------------------------------- resumen: valores
     wire [5:0] vi    = col_q - INFO_COL;                  // columna dentro del valor
     wire       f_sog = (f_video == 4'd1) || (f_video == 4'd2);
-    wire       f_dirty = disk_ok && (composed != disk_word || (jt_ok && jt_composed != jt_disk));
 
     // valor que no esta en las listas: "UNKNOWN (0xNN)"
     reg        unk;
@@ -681,7 +677,7 @@ module ui_view
             if (!disk_ok && jt_ok && row_q == INFO_JBYTES && col_q >= 6'd4 && col_q <= 6'd37) begin
                 ti = col_q - 6'd4; ch = txt(T_JTSEEN, ti); pal = PL_CYAN;
             end
-            if (row_q == INFO_DIRTY && f_dirty && col_q >= 6'd3 && col_q <= 6'd36) begin
+            if (row_q == INFO_DIRTY && unsaved && col_q >= 6'd3 && col_q <= 6'd36) begin
                 ti = col_q - 6'd3; ch = txt(T_DIRTY, ti); pal = PL_AMB;
             end
 

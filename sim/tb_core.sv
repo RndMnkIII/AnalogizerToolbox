@@ -541,11 +541,10 @@ module tb_core;
         #600_000;
         check(has(28, "NO FILE: PRESS START"), "sigue sin fichero");
         save_and_serve;
-        check(n_open == 2 && n_write == 2, "dos open y dos write");
+        check(n_open == 1 && n_write == 1, "un open y un write");
         check(fexists && fsize == 4, "fichero de 4 bytes");
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 3, 1), "bytes = formula oficial");
-        // jtcores: Y/C NTSC y, como no tienen N64, sin SNAC
-        check(jexists && jsize == 4 && jt_be(0) === 32'h9000_0000, "crtcfg.bin = 90 00 00 00");
+        check(!jexists, "crtcfg.bin no se toca");
         check(has(28, "SAVED OK - YOU CAN QUIT"), "estado SAVED OK");
         $display("   analogizer.bin = %02x %02x %02x %02x", fbytes[0], fbytes[1], fbytes[2], fbytes[3]);
 
@@ -566,13 +565,13 @@ module tb_core;
         check(dut.analogizer.analogizer_config[13:10] === 4'd3, "la salida no cambia en caliente");
         save_and_serve;
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 9, 1), "guardado HQ2x");
-        check(jt_be(0) === 32'h8010_0000, "jtcores: HQ2x queda en doblador 0%");
+        check(!jexists, "crtcfg.bin sigue sin crearse");
 
         $display("== 3. Errores de la Pocket");
         press(K_UP); press(K_A); accept_notice;          // SC 75%
         inj_open = 4; save_and_serve; inj_open = -1;
         check(has(28, "ERROR 4 OPENING FILE"), "error al abrir");
-        check(n_write == 4, "tras fallar open no se escribe");
+        check(n_write == 2, "tras fallar open no se escribe");
         inj_write = 2; save_and_serve; inj_write = -1;
         check(has(28, "ERROR 2 WRITING FILE"), "error al escribir");
         check(dut.u_cfg.file_word === official(1, 0, 1, 'h15, 2, 9, 1), "file_word sin cambios");
@@ -586,7 +585,7 @@ module tb_core;
         save_and_serve;
         check(has(28, "SAVED OK"), "recupera tras errores");
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 8, 1), "guardado SC 75%");
-        check(jt_be(0) === 32'h8070_0000, "jtcores: SC 75%");
+        check(!jexists, "crtcfg.bin no se ha creado");
 
         $display("== 4. Reglas de la herramienta oficial");
         press(K_R1); press(K_A); accept_notice;          // SNAC: None (primera)
@@ -594,7 +593,7 @@ module tb_core;
         check(file_le(0) === official(1, 0, 1, 0, 0, 8, 1), "SNAC None => asignacion 0");
         press_n(K_R1, 3); press(K_A);                    // SETUP: desactivar Analogizer
         save_and_serve;
-        check(file_le(0) === 32'd0 && jt_be(0) === 32'd0, "Analogizer off => 00 00 00 00 los dos");
+        check(file_le(0) === 32'd0 && !jexists, "Analogizer off => 00 00 00 00, sin tocar crtcfg.bin");
 
         $display("== 5. Fichero escrito por la herramienta oficial (todas las opciones)");
         {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 1, 0, 'h13, 5, 4, 5);
@@ -874,35 +873,47 @@ module tb_core;
         check(opt_v === 32'd4, "la Pocket lee lo cambiado con los botones");
         persist = 0;
 
-        $display("== 11. jtcores: pestana JT, grabar los dos ficheros y releer");
+        $display("== 11. jtcores: pestana JT, crtcfg.bin por separado");
         {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 0, 0, 'h11, 0, 2, 0);   // YPbPr + PSX
         fexists = 1; fsize = 4; jexists = 0;
         ver_resumen = 1; power_cycle; ver_resumen = 0; #600_000;
-        check(has(20, "Not found: START will create it"), "resumen sin crtcfg.bin");
+        check(has(20, "Not found: save it in the JT tab"), "resumen sin crtcfg.bin");
         press(K_A); #600_000;
-        check(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
+        check(has(28, "FILE LOADED"), "en VIDEO no se menciona crtcfg.bin");
+        n_open = 0; n_write = 0; save_and_serve;
+        check(n_open == 1 && n_write == 1 && !jexists, "START en VIDEO solo graba analogizer.bin");
         press(K_L1); #600_000;
         check(`PAGE == 7 && has(7, "JTCORES  crtcfg.bin"), "pestana JT");
-        check(has(21, "YPbPr component") && has(22, "PlayStation digital"), "igual que VIDEO y SNAC");
-        check(has(28, "A0810000"), "bytes de crtcfg.bin");
+        check(has(21, "RGBS") && has(22, "None"), "valores propios, no los de VIDEO y SNAC");
+        check(has(28, "NO crtcfg.bin: START") && has(28, "82000000"), "estado y bytes sin crtcfg.bin");
         n_open = 0; n_write = 0; save_and_serve;
-        check(n_open == 2 && n_write == 2 && jt_be(0) === 32'hA081_0000, "crtcfg.bin = a0 81 00 00");
+        check(n_open == 1 && n_write == 1 && jt_be(0) === 32'h8200_0000, "START en JT crea solo crtcfg.bin");
+        press_n(K_DOWN, 2); press(K_A);                  // video: YPbPr
+        press_n(K_DOWN, 17); press(K_A); #600_000;       // SNAC: PlayStation
+        save_and_serve;
+        check(jt_be(0) === 32'hA081_0000, "crtcfg.bin = a0 81 00 00");
         check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 0), "analogizer.bin igual");
-        check(has(28, "SAVED OK - YOU CAN QUIT"), "guardados los dos");
-        press(K_DOWN); press(K_A);                        // video: RGBS
-        press_n(K_DOWN, 14); press(K_A); #600_000;        // SNAC: SNES
+        check(has(28, "SAVED OK - YOU CAN QUIT"), "guardado");
+        press(K_DOWN); press(K_A);                       // video: RGBS
+        press_n(K_DOWN, 13); press(K_A); #600_000;       // SNAC: SNES
         check(has(23, "OTHER SNAC PAD") && has(24, "MOVE SOG AND A/B"), "avisos");
         capture("04_jtcores");
         inj_open_jt = 3; save_and_serve; inj_open_jt = -1;
-        check(has(28, "ERROR 3 ON crtcfg.bin") && jt_be(0) === 32'hA081_0000, "falla solo el segundo");
+        check(has(28, "ERROR 3 ON crtcfg.bin") && jt_be(0) === 32'hA081_0000, "falla crtcfg.bin");
         save_and_serve;
         check(jt_be(0) === 32'h8200_3000, "RGBS + SNES = 82 00 30 00");
         $display("   crtcfg.bin = %02x %02x %02x %02x", jbytes[0], jbytes[1], jbytes[2], jbytes[3]);
         power_cycle; #600_000;
-        check(has(28, "FILE LOADED") && dut.u_ui.u_menu.jt_vsel == 1 && dut.u_ui.u_menu.jt_ssel == 4,
+        check(has(28, "FILE LOADED") && dut.u_ui.u_menu.jt_vsel == 0 && dut.u_ui.u_menu.jt_ssel == 3,
               "al volver a arrancar se respetan");
         check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1,
               "este core sigue con analogizer.bin");
+        press_n(K_R1, 3); press(K_DOWN); press(K_A);     // REG: cambia analogizer.bin
+        press_n(K_L1, 4); press(K_DOWN); press(K_A);     // JT: RGsB
+        n_open = 0; n_write = 0; save_and_serve;
+        check(n_open == 2 && n_write == 2, "cambiados los dos: dos open y dos write");
+        check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 1) && jt_be(0) === 32'hC080_3000,
+              "cada uno con lo suyo");
 
         $display("%0d comprobaciones, %0d fallos", checks, errors);
         $finish;

@@ -18,8 +18,9 @@
 package jt_pkg;
     // Modo de video "jt": 0..8 son los mismos que en analogizer.bin
     localparam [3:0] JV_OFF = 4'd9, JV_UNK = 4'd15;
-    // Pestana JT: opciones por columna (0 = igual que en la pestana principal)
-    localparam [4:0] JT_ITEMS = 5'd11;
+    // Pestana JT: opciones por columna
+    localparam [4:0] JT_ITEMS = 5'd10;
+    localparam [3:0] JS_UNK = 4'd15;    // mando que no esta en la columna SNAC
 
     function automatic [11:0] jt_vbits(input [3:0] v);
         case (v)
@@ -58,55 +59,46 @@ package jt_pkg;
         jt_canon = (code >= 5'h10 && code <= 5'h13) ? 5'h10 : code;
     endfunction
 
-    // indice en la columna SNAC (0 = no esta en la lista)
+    // indice en la columna SNAC (0 = None)
     function automatic [3:0] jt_sel_of(input [4:0] code);
         case (code)
-            5'h00:   jt_sel_of = 4'd1;
-            5'h01:   jt_sel_of = 4'd2;
-            5'h02:   jt_sel_of = 4'd3;
-            5'h03:   jt_sel_of = 4'd4;
-            5'h04:   jt_sel_of = 4'd5;
-            5'h05:   jt_sel_of = 4'd6;
-            5'h06:   jt_sel_of = 4'd7;
-            5'h09:   jt_sel_of = 4'd8;
-            5'h0B:   jt_sel_of = 4'd9;
-            5'h10:   jt_sel_of = 4'd10;
-            default: jt_sel_of = 4'd0;
+            5'h00:   jt_sel_of = 4'd0;
+            5'h01:   jt_sel_of = 4'd1;
+            5'h02:   jt_sel_of = 4'd2;
+            5'h03:   jt_sel_of = 4'd3;
+            5'h04:   jt_sel_of = 4'd4;
+            5'h05:   jt_sel_of = 4'd5;
+            5'h06:   jt_sel_of = 4'd6;
+            5'h09:   jt_sel_of = 4'd7;
+            5'h0B:   jt_sel_of = 4'd8;
+            5'h10:   jt_sel_of = 4'd9;
+            default: jt_sel_of = JS_UNK;
         endcase
     endfunction
 
     function automatic [4:0] jt_code_of(input [3:0] sel);
         case (sel)
-            4'd2:    jt_code_of = 5'h01;
-            4'd3:    jt_code_of = 5'h02;
-            4'd4:    jt_code_of = 5'h03;
-            4'd5:    jt_code_of = 5'h04;
-            4'd6:    jt_code_of = 5'h05;
-            4'd7:    jt_code_of = 5'h06;
-            4'd8:    jt_code_of = 5'h09;
-            4'd9:    jt_code_of = 5'h0B;
-            4'd10:   jt_code_of = 5'h10;
-            default: jt_code_of = 5'h00;
+            4'd1:    jt_code_of = 5'h01;
+            4'd2:    jt_code_of = 5'h02;
+            4'd3:    jt_code_of = 5'h03;
+            4'd4:    jt_code_of = 5'h04;
+            4'd5:    jt_code_of = 5'h05;
+            4'd6:    jt_code_of = 5'h06;
+            4'd7:    jt_code_of = 5'h09;
+            4'd8:    jt_code_of = 5'h0B;
+            4'd9:    jt_code_of = 5'h10;
+            default: jt_code_of = 5'h00;    // None
         endcase
     endfunction
 
-    // "Same as VIDEO": los jtcores no tienen HQ2x, queda el doblador sin lineas
-    function automatic [3:0] jt_auto_v(input ena, input [3:0] video);
-        if (!ena || video > 4'd9) jt_auto_v = JV_OFF;
-        else if (video == 4'd9)   jt_auto_v = 4'd5;
-        else                      jt_auto_v = video;
-    endfunction
-
-    // "Same as SNAC": PS/2, JVS y N64 no existen en jtframe -> None.  No se debe
-    // escribir su codigo: jtframe trataria el 0x15 como configuracion B y
-    // gobernaria el pin 31; y con PS/2, el modo de mando normal gobierna la
-    // linea de reloj del teclado.
-    function automatic [4:0] jt_auto_s(input ena, input [4:0] snac);
-        if (!ena) jt_auto_s = 5'h00;
-        else case (jt_canon(snac))
+    // El mando de jtframe que corresponde a un tipo SNAC de analogizer.bin
+    // (0 si no lo hay: PS/2, JVS y N64).  Solo se usa para avisar de que hay
+    // que cambiar de mando al pasar a un jtcore.
+    function automatic [4:0] jt_equiv(input [4:0] snac);
+        case (jt_canon(snac))
             5'h01, 5'h02, 5'h03, 5'h04, 5'h05, 5'h06, 5'h09, 5'h0B, 5'h10:
-                     jt_auto_s = jt_canon(snac);
-            default: jt_auto_s = 5'h00;
+                     jt_equiv = jt_canon(snac);
+            default: jt_equiv = 5'h00;
         endcase
     endfunction
 endpackage

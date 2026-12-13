@@ -60,6 +60,7 @@ module cfg_file #(
     input  wire        save_tgl,            // cada cambio = una peticion
     input  wire [31:0] save_word,           // estables antes de cambiar save_tgl
     input  wire [31:0] save_word2,
+    input  wire [1:0]  save_mask,           // [0] analogizer.bin, [1] crtcfg.bin
     output reg         done_tgl,            // cada cambio = guardado terminado
     output reg  [1:0]  res_stage,           // 0 OK, 1 error al abrir, 2 al escribir, 3 timeout
     output reg  [2:0]  res_code,            // codigo devuelto por la APF
@@ -101,6 +102,7 @@ module cfg_file #(
     reg [2:0]  tgl_sync = 3'd0;
     reg [31:0] payload = 32'd0;
     reg [31:0] payload2 = 32'd0;
+    reg [1:0]  mask = 2'd0;
     reg [31:0] timer = 32'd0;
     reg        done_q = 1'b0;
 
@@ -142,7 +144,8 @@ module cfg_file #(
             S_IDLE: if (save_req) begin
                         payload     <= save_word;
                         payload2    <= save_word2;
-                        sel         <= 1'b0;
+                        mask        <= save_mask;
+                        sel         <= !save_mask[0];
                         ds_openfile <= 1'b1;
                         timer       <= 32'd0;
                         st          <= S_OPEN;
@@ -172,13 +175,15 @@ module cfg_file #(
                             res_stage <= (ds_err == 3'd0) ? 2'd0 : 2'd2;
                             st        <= S_END;
                             if (ds_err == 3'd0) begin
-                                if (!sel) begin              // ahora el segundo
-                                    file_word   <= payload;
-                                    on_disk     <= 1'b1;
-                                    sel         <= 1'b1;
-                                    ds_openfile <= 1'b1;
-                                    timer       <= 32'd0;
-                                    st          <= S_OPEN;
+                                if (!sel) begin
+                                    file_word <= payload;
+                                    on_disk   <= 1'b1;
+                                    if (mask[1]) begin       // ahora el segundo
+                                        sel         <= 1'b1;
+                                        ds_openfile <= 1'b1;
+                                        timer       <= 32'd0;
+                                        st          <= S_OPEN;
+                                    end
                                 end else begin
                                     file_word2 <= payload2;
                                     on_disk2   <= 1'b1;

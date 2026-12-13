@@ -434,6 +434,7 @@ wire [31:0] cfg_file_word, cfg_file_word2;      // analogizer.bin y crtcfg.bin
 wire [31:0] cfg_boot_word;
 wire        save_tgl, done_tgl;
 wire [31:0] save_word, save_word2;
+wire [1:0]  save_mask;
 wire [1:0]  res_stage;
 wire [2:0]  res_code;
 wire        res_file;
@@ -456,6 +457,7 @@ cfg_file u_cfg (
     .save_tgl             ( save_tgl ),
     .save_word            ( save_word ),
     .save_word2           ( save_word2 ),
+    .save_mask            ( save_mask ),
     .done_tgl             ( done_tgl ),
     .res_stage            ( res_stage ),
     .res_code             ( res_code ),
@@ -567,6 +569,7 @@ ui_top u_ui (
     .save_tgl  ( save_tgl ),
     .save_word ( save_word ),
     .save_word2( save_word2 ),
+    .save_mask ( save_mask ),
     .done_tgl  ( done_tgl ),
     .res_stage ( res_stage ),
     .res_code  ( res_code ),

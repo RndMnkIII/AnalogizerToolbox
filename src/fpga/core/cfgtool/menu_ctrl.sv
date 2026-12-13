@@ -3,8 +3,9 @@
 //
 //  * Mantiene los campos de analogizer.bin y los compone como la herramienta
 //    oficial (AnalogizerConfigurator).
-//  * Y los de crtcfg.bin (jtcores, ver jt_pkg.sv): por defecto los mismos;
-//    la pestana JT permite cambiarlos.  START graba los dos.
+//  * Y, por separado, los de crtcfg.bin (jtcores, ver jt_pkg.sv) en la pestana
+//    JT.  Los dos archivos son independientes: START solo graba el que se ha
+//    cambiado, o el de la pestana en la que se esta si le falta.
 //  * Al arrancar muestra un resumen de lo que hay en el fichero (info_on);
 //    SELECT lo vuelve a abrir desde las pestanas.
 //  * Navegacion por pestanas, pruebas (PADS, CRT y GunCon) y avisos modales.
@@ -37,6 +38,8 @@ module menu_ctrl
     output reg         save_tgl,
     output reg  [31:0] save_word,
     output reg  [31:0] save_word2,
+    output reg  [1:0]  save_mask,     // que se graba: [0] analogizer, [1] crtcfg
+    output wire        unsaved,       // hay cambios del usuario sin grabar
     input  wire        done_tgl,
     input  wire [1:0]  res_stage,
     input  wire [2:0]  res_code,
@@ -64,8 +67,8 @@ module menu_ctrl
     output reg  [31:0] disk_word,     // y esto es lo que contiene
 
     // jtcores (crtcfg.bin)
-    output reg  [3:0]  jt_vsel,       // 0 = como VIDEO; 1..10 (ver jt_pkg)
-    output reg  [3:0]  jt_ssel,       // 0 = como SNAC;  1..10
+    output reg  [3:0]  jt_vsel,       // 0..8 como analogizer.bin, 9 = sin video
+    output reg  [3:0]  jt_ssel,       // 0 = None ... 9 (ver jt_pkg)
     output wire [3:0]  jt_video,      // lo que se grabaria: 0..8, 9 = sin video
     output wire [4:0]  jt_snac,       //                     codigo de jtframe
     output wire [31:0] jt_composed,
@@ -169,7 +172,7 @@ module menu_ctrl
     reg        leave_prev = 1'b0;    // hacia donde se iba al salir de PADS
 
     initial begin
-        save_tgl = 1'b0; save_word = 32'd0; save_word2 = 32'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
+        save_tgl = 1'b0; save_word = 32'd0; save_word2 = 32'd0; save_mask = 2'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
         pad_on = 1'b0; vt_on = 1'b0; vt_video = 4'd0; tmode = 3'd0;
         pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
         sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
@@ -218,26 +221,34 @@ module menu_ctrl
     assign composed   = ena ? {13'd0, region, osd, ~screen_on, video, assign_eff, 1'b1, snac}
                             : 32'd0;
 
-    // jtcores: cada opcion sigue a la principal mientras no se elija otra
-    assign jt_video    = (jt_vsel == 4'd0) ? jt_auto_v(ena, video) : jt_vsel - 4'd1;
-    assign jt_snac     = (jt_ssel == 4'd0) ? jt_auto_s(ena, snac)  : jt_code_of(jt_ssel);
+    // jtcores: ajustes propios, que no dependen de los de analogizer.bin
+    assign jt_video    = jt_vsel;
+    assign jt_snac     = jt_code_of(jt_ssel);
     assign jt_composed = {jt_vbits(jt_video), 3'd0, jt_snac, 12'd0};
 
-    wire   main_diff  = !disk_ok || (composed != disk_word);
-    wire   jt_diff    = !jt_ok || (jt_composed != jt_disk);
-    wire   modified   = main_diff || jt_diff;
+    // Cada archivo por separado.  *_ref es lo que habia al arrancar o tras la
+    // ultima grabacion: si difiere, lo ha cambiado el usuario.  En la pestana
+    // propia de un archivo tambien cuenta que la tarjeta difiera (valor que
+    // esta version no conoce) o que no exista.
+    reg [31:0] a_ref = 32'h0000_0020, j_ref = 32'h8200_0000;
+    reg        ref_load = 1'b0;
+    wire       a_here  = (page != PG_JT);
+    wire       a_touch = (composed != a_ref);
+    wire       j_touch = (jt_composed != j_ref);
+    wire       a_need  = a_touch || (a_here && disk_ok && composed != disk_word);
+    wire       j_need  = j_touch || (!a_here && jt_ok && jt_composed != jt_disk);
+    wire       miss    = a_here ? !disk_ok : !jt_ok;    // falta el de esta pestana
+    wire       modified = a_need || j_need;
+    assign     unsaved  = a_touch || j_touch;
 
-    // al arrancar: si crtcfg.bin coincide con lo que saldria de analogizer.bin
-    // la opcion queda en "igual que", si no se respeta lo que diga el fichero
-    wire       boot_e = on_disk ? file_word[5]     : 1'b1;
-    wire [3:0] boot_v = on_disk ? file_word[13:10] : 4'd0;
-    wire [4:0] boot_s = on_disk ? file_word[4:0]   : 5'd0;
+    wire [1:0] need      = {j_need || (!a_here && !jt_ok), a_need || (a_here && !disk_ok)};
+    wire [1:0] next_mask = (need != 2'd0) ? need : {!a_here, a_here};   // regrabar
+
+    // lo que se carga de crtcfg.bin (lo desconocido queda en RGBS y None)
     wire [3:0] file_v = jt_vdec(file_word2[31:20]);
-    wire [4:0] file_s = jt_canon(file_word2[16:12]);
-    wire [3:0] init_vsel = (!on_disk2 || file_v == JV_UNK || file_v == jt_auto_v(boot_e, boot_v))
-                           ? 4'd0 : file_v + 4'd1;
-    wire [3:0] init_ssel = (!on_disk2 || file_s == jt_auto_s(boot_e, boot_s))
-                           ? 4'd0 : jt_sel_of(file_s);
+    wire [3:0] file_s = jt_sel_of(jt_canon(file_word2[16:12]));
+    wire [3:0] init_vsel = (on_disk2 && file_v != JV_UNK) ? file_v : 4'd0;
+    wire [3:0] init_ssel = (on_disk2 && file_s != JS_UNK) ? file_s : 4'd0;
 
     //---------------------------------------------------------- tabla de SNAC
     function [4:0] snac_code(input [4:0] idx);
@@ -331,11 +342,12 @@ module menu_ctrl
             pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
             kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
             notice <= NT_NONE; sog_note <= 1'b0;
-            gun_on <= 1'b0; info_on <= 1'b0;
+            gun_on <= 1'b0; info_on <= 1'b0; ref_load <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
-                inited  <= 1'b1;
-                info_on <= 1'b1;
+                inited   <= 1'b1;
+                info_on  <= 1'b1;
+                ref_load <= 1'b1;
                 jt_vsel <= init_vsel;
                 jt_ssel <= init_ssel;
                 if (on_disk2) begin
@@ -516,6 +528,7 @@ module menu_ctrl
             if (k_start && !saving) begin
                 save_word  <= composed;
                 save_word2 <= jt_composed;
+                save_mask  <= next_mask;
                 save_tgl   <= ~save_tgl;
                 saving     <= 1'b1;
                 just_saved <= 1'b0;
@@ -529,15 +542,24 @@ module menu_ctrl
             err_code  <= res_code;
             err_file  <= res_file;
             // si fallo el segundo, el primero si se grabo
-            if (res_stage == 2'd0 || res_file) begin
+            if (save_mask[0] && (res_stage == 2'd0 || res_file)) begin
                 disk_ok    <= 1'b1;
                 disk_word  <= save_word;
+                a_ref      <= save_word;
             end
-            if (res_stage == 2'd0) begin
+            if (save_mask[1] && res_stage == 2'd0) begin
                 jt_ok      <= 1'b1;
                 jt_disk    <= save_word2;
-                just_saved <= 1'b1;
+                j_ref      <= save_word2;
             end
+            if (res_stage == 2'd0) just_saved <= 1'b1;
+        end
+
+        // ya cargado todo: esto es el punto de partida
+        if (!rst && ref_load) begin
+            ref_load <= 1'b0;
+            a_ref    <= composed;
+            j_ref    <= jt_composed;
         end
 
         if (!rst && cal_set) begin         // disparo de calibracion
@@ -556,8 +578,7 @@ module menu_ctrl
         else if (err_stage != 2'd0 && err_file)   msg = MSG_ERR_JT;
         else if (err_stage == 2'd1)               msg = MSG_ERR_OPEN;
         else if (err_stage == 2'd2)               msg = MSG_ERR_WRITE;
-        else if (!disk_ok)                        msg = MSG_NOFILE;
-        else if (!main_diff && !jt_ok)            msg = MSG_NOJT;
+        else if (miss)                            msg = a_here ? MSG_NOFILE : MSG_NOJT;
         else if (modified)                        msg = MSG_MODIFIED;
         else if (just_saved)                      msg = MSG_SAVED;
         else                                      msg = MSG_LOADED;
