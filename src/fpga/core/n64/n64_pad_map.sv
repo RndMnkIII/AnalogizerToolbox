@@ -7,8 +7,8 @@
 // Salida btn con el orden de p#_btn_state de Analogizer (activo a 1 = pulsado):
 //  {ST,SEL,R3,L3,R2,L2,R1,L1,Y,X,B,A,R,L,D,U}  -> bit15 ... bit0
 // Mapeo por defecto (EDITAR AQUI si el core necesita otro):
-//  A->A  B->B  Start->ST  L->L1  R->R1  Z->L2
-//  C-Left->X  C-Up->Y  C-Right->R2  C-Down->R3
+//  A->A  B->B  Start->ST  L->L1  R->R1  Z->SEL
+//  C-Left->X  C-Up->Y  C-Right->R2  C-Down->L2
 //  D-pad U/D/L/R, y el stick se OR-ea al D-pad si pasa STICK_THRESH
 module n64_pad_map #(
   parameter integer STICK_THRESH = 40,   // el stick N64 llega a ~ +-80
@@ -30,11 +30,11 @@ module n64_pad_map #(
 
   wire [15:0] b_raw = {
     raw[28],                      // 15 ST  <- Start
-    1'b0,                         // 14 SEL
-    raw[18],                      // 13 R3  <- C-Down
+    raw[29],                      // 14 SEL <- Z
+    1'b0,                         // 13 R3
     1'b0,                         // 12 L3
     raw[16],                      // 11 R2  <- C-Right
-    raw[29],                      // 10 L2  <- Z
+    raw[18],                      // 10 L2  <- C-Down
     raw[20],                      //  9 R1  <- R
     raw[21],                      //  8 L1  <- L
     raw[19],                      //  7 Y   <- C-Up
