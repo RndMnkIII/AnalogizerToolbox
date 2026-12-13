@@ -71,4 +71,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" RndMnkIII.AnalogizerToolbox.zip \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "Unzip the .zip at the root of the Pocket SD card, merging the folders (do not replace them). Then open Utility > Analogizer Toolbox. See the README."

@@ -465,7 +465,8 @@ All in simulation, with Verilator 5:
   listing `jtpatreon` as a platform of the core works as the documentation says,
   nor whether the Pocket creates missing folders.
 
-**Not compiled in Quartus, nor tried on a Pocket, a CRT or with controllers.**
+**It compiles with Quartus Prime Lite 21.1 and meets timing (GitHub Actions). That build has
+not been tried on a Pocket, a CRT or with controllers.**
 
 ## Licence
 

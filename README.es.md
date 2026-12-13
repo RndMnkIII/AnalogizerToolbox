@@ -467,7 +467,8 @@ Todo en simulación, con Verilator 5:
   una Pocket que dejar `jtpatreon` como plataforma del core funcione como dice la
   documentación, ni si la Pocket crea las carpetas que falten.
 
-**No está compilado en Quartus ni probado en una Pocket, en un CRT ni con mandos.**
+**Compila con Quartus Prime Lite 21.1 y cumple tiempos (GitHub Actions). Esa compilación no
+se ha probado en una Pocket, en un CRT ni con mandos.**
 
 ## Licencia
 
