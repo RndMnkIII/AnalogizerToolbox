@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// menu_ctrl.sv - Logica del configurador (dominio clk_vid, 6 MHz)
+// menu_ctrl.sv - Logica de Analogizer Toolbox (dominio clk_vid, 6 MHz)
 //
 //  * Mantiene los campos de analogizer.bin y los compone como la herramienta
 //    oficial (AnalogizerConfigurator).

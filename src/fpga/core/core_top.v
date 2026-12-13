@@ -1,5 +1,5 @@
 //
-// core_top.v - Analogizer Configurator para Analogue Pocket (RndMnkIII)
+// core_top.v - Analogizer Toolbox para Analogue Pocket (RndMnkIII)
 //
 // Genera /Assets/analogizer/common/analogizer.bin desde un menu en pantalla.
 // Sin CPU: cfg_file (carga/grabacion) + ui_top (menu en modo texto) +
@@ -479,7 +479,7 @@ wire [31:0] keys_vid;
 synch_3               s02(reset_n, reset_vid_n, clk_vid);
 synch_3 #(.WIDTH(32)) s03(cont1_key, keys_vid, clk_vid);
 
-// Con el menu de la Pocket abierto los botones no son del configurador; al
+// Con el menu de la Pocket abierto los botones no son de Toolbox; al
 // cerrarlo se esperan a que esten sueltos.
 wire        inmenu_vid;
 synch_3               s19(osnotify_inmenu, inmenu_vid, clk_vid);

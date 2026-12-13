@@ -4,7 +4,7 @@ REM release\ (Cores, Platforms, Assets) + el ZIP para descomprimir en la SD.
 REM Uso: pack.bat [ruta\al\fichero.rbf]  (por defecto src\fpga\output_files\ap_core.rbf)
 setlocal
 set "ROOT=%~dp0"
-set "CORE=RndMnkIII.AnalogizerCfg"
+set "CORE=RndMnkIII.AnalogizerToolbox"
 set "RBF=%~1"
 if "%RBF%"=="" set "RBF=%ROOT%src\fpga\output_files\ap_core.rbf"
 if not exist "%RBF%" ( echo ERROR: no encuentro "%RBF%" - compila antes en Quartus & exit /b 1 )

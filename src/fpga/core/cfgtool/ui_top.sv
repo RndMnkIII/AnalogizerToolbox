@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// ui_top.sv - Pantalla del configurador: temporizacion + menu + dibujo.
+// ui_top.sv - Pantalla de Analogizer Toolbox: temporizacion + menu + dibujo.
 // Dominio clk_vid (6 MHz, 1 pixel/ciclo).
 //
 //   menu_ctrl    estado y botones

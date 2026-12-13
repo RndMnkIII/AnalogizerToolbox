@@ -5,7 +5,7 @@
 // * 1.1              Added SOG modes: RGsB, YPbPt
 // * 1.2              Added Mike Simon Y/C module, Scandoubler SVGA Mist module.
 // * 1.3 [11/02/2025] Added Bridge interface to directly access to the Analogizer settings, now returns the settings. Added NES SNAC Zapper support.
-// * Analogizer Configurator: entradas i_jb_* para gobernar desde fuera los pines
+// * Analogizer Toolbox: entradas i_jb_* para gobernar desde fuera los pines
 //   de datos como colector abierto (mandos N64). Con i_jb_ena = 0 todo es igual
 //   que en el modulo original.
 // * 1.4 [20/08/2026] Added PS/2 Keyboard and Mouse support (hook) + NES/SNES/DB15 SNAC game adapter. Needs custom SNAC adapter. Analogizer global enable/disable is read from configuration file.
@@ -87,7 +87,7 @@ module openFPGA_Pocket_Analogizer #(parameter MASTER_CLK_FREQ=50_000_000, parame
 	input  wire Vblank,
 	input  wire Hsync,
 	input  wire Vsync,
-	// Analogizer Configurator: sincronismo compuesto externo (activo bajo) para
+	// Analogizer Toolbox: sincronismo compuesto externo (activo bajo) para
 	// los modos con temporizacion normalizada; a 0 = HS xnor VS, como siempre
 	input  wire i_csync_ext_ena,
 	input  wire i_csync_ext,

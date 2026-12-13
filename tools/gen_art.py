@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Imagen de plataforma (521x165), icono de autor (36x36) y pantalla de
-bienvenida (320x240, en color) del configurador.
+bienvenida (320x240, en color) de Analogizer Toolbox.
 
 Los dos formatos de la Pocket son de 16 bits en escala de grises, guardados
 girados 90 grados (antihorario); el brillo va en el primer byte de cada punto
@@ -168,9 +168,9 @@ def gamepad(art, x, y, c):
 def platform_art(c=MONO):
     art = Art(W, H, c["BG"])
     logo(art, 10, 47, 84, c["LOGO"])
-    art.text(106, 16, "FOR ANALOGUE POCKET", 13, c["CYAN"], track=1.6)
+    art.text(106, 16, "POCKET CONFIGURATION TOOL", 13, c["CYAN"], track=1.6)
     end = art.text(104, 40, "ANALOGIZER", 44, c["WHITE"])
-    art.text(106, 81, "CONFIGURATOR", 23, c["AMBER"], width=end - 108)
+    art.text(106, 80, "TOOLBOX", 32, c["AMBER"], width=end - 108)
     art.rrect(106, 108, end - 108, 2, 1, c["DIM"])
     chips(art, 14, 123, c, CHIPS)
     crt(art, 377, 16, c)
@@ -212,7 +212,7 @@ def chips(art, x, y, c, labels, column=False):
             x += w + 7
 
 
-CHIPS = (("RGBS", 1), ("YPbPr", 0), ("Y/C", 0), ("VGA", 0), ("SNAC", 1))
+CHIPS = (("RGBS", 1), ("YPbPr", 0), ("Y/C", 0), ("SVGA", 0), ("SNAC", 1))
 
 
 def splash_palette():
@@ -240,12 +240,12 @@ def splash_art():
         width = sum(font(size).getlength(ch) for ch in s) + track * (len(s) - 1)
         art.text(round((w - width) / 2), y, s, size, value, track=track)
 
-    centered(12, "FOR ANALOGUE POCKET", 11, c["CYAN"], 2.0)
+    centered(12, "POCKET CONFIGURATION TOOL", 11, c["CYAN"], 2.0)
     tw = sum(font(36).getlength(ch) for ch in "ANALOGIZER")
     x = round((w - (70 + 8 + tw)) / 2)
     logo(art, x, 35, 70, c["LOGO"])
     art.text(x + 78, 34, "ANALOGIZER", 36, c["WHITE"])
-    art.text(x + 79, 65, "CONFIGURATOR", 17, c["AMBER"], width=tw - 2)
+    art.text(x + 79, 64, "TOOLBOX", 23, c["AMBER"], width=tw - 2)
     art.rrect(x + 79, 84, tw - 2, 2, 1, c["DIM"])
     crt(art, 96, 93, c)
 
@@ -288,8 +288,8 @@ def load_bin(path, w, h):
 
 
 if __name__ == "__main__":
-    plat = os.path.join(ROOT, "dist", "Platforms", "_images", "analogizercfg.bin")
-    icon = os.path.join(ROOT, "dist", "Cores", "RndMnkIII.AnalogizerCfg", "icon.bin")
+    plat = os.path.join(ROOT, "dist", "Platforms", "_images", "analogizertool.bin")
+    icon = os.path.join(ROOT, "dist", "Cores", "RndMnkIII.AnalogizerToolbox", "icon.bin")
     p, i = platform_art(), icon_art()
     save_bin(plat, p)
     save_bin(icon, i)

@@ -1,6 +1,10 @@
-# Analogizer Configurator (core openFPGA para Analogue Pocket)
+# Analogizer Toolbox (core openFPGA para Analogue Pocket)
 
 [English](README.md) · **Español**
+
+Es la compañera para la Pocket de la app de escritorio
+[Analogizer Configurator](https://github.com/RndMnkIII/AnalogizerConfigurator):
+los mismos ajustes, sin necesidad de ordenador.
 
 Configura Analogizer desde la propia Pocket, sin utilidades externas, y permite
 probar los mandos y la salida de vídeo. Maneja dos archivos de configuración,
@@ -31,7 +35,7 @@ Contenido:
    existen, créalas. **Combina las carpetas, no las reemplaces** (Finder de macOS
    las reemplaza si no se le indica otra cosa): en `jtpatreon` hay archivos de
    los jtcores.
-3. En la Pocket: categoría **Utility**, plataforma **Analogizer Config**.
+3. En la Pocket: categoría **Utility**, plataforma **Analogizer Toolbox**.
 
 Si ya tenías un `analogizer.bin` o un `crtcfg.bin` (por ejemplo, creados con las
 herramientas oficiales), no hace falta borrarlos: el core los lee y parte de
@@ -160,7 +164,7 @@ de SOG y A/B que necesita lo que has elegido.
   crea hasta que grabes desde ella o cambies algo en ella.
 - Un `crtcfg.bin` que ya tuvieras se muestra tal cual. Un código de PlayStation
   analógico aparece como `PlayStation` (los jtcores no usan los sticks).
-- Si el archivo tiene un valor que el configurador no conoce, se muestra RGBS o
+- Si el archivo tiene un valor que Toolbox no conoce, se muestra RGBS o
   sin SNAC, y solo se sustituye si grabas desde la pestaña JT.
 - No hay HQ2x, PS/2, JVS, Nintendo 64, región, asignación de jugadores, apagado
   del LCD ni OSD. El primer mando que se pulsa es el jugador 1.
@@ -281,13 +285,13 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 | Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
 | Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
 
-- **TV output** es la frecuencia a la que sale el configurador por el Analogizer.
+- **TV output** es la frecuencia a la que sale Toolbox por el Analogizer.
   En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
   y con los modos de 31 kHz va siempre a 60 Hz.
 - Lo que cambias con los botones en la prueba de la pistola se ve también en el
   menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
   abrir el menú antes de salir.
-- Con el menú abierto, el configurador ignora los botones.
+- Con el menú abierto, Toolbox ignora los botones.
 
 ## Problemas frecuentes
 
@@ -306,7 +310,7 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 | Marqué otro modo de vídeo y la tele sigue igual | El modo marcado se aplica la próxima vez que se abre el core | Graba, sal y vuelve a entrar; o pruébalo en CRT |
 | El mando SNAC no responde en PADS | Interruptor o conexión | Revisa el A/B, sal de la prueba, y repítela conectando el mando cuando lo pida |
 
-## Comportamiento del configurador
+## Comportamiento de Toolbox
 
 - Su salida analógica usa la configuración con la que arrancó (salvo en CRT).
 - El menú va a 60 Hz, o a 50 Hz según **TV output**.
@@ -354,7 +358,7 @@ Ejemplo: RGBS con mando SNES es `82 00 30 00`. Sacado del código de
   el adaptador PS/2 esa línea es el reloj del teclado. **Desenchufa el teclado y
   el ratón PS/2 antes de abrir un jtcore.**
 - **N64 y jtcores:** el código 0x15 no existe en jtframe, que lo tomaría como
-  configuración B. El configurador nunca lo escribe en `crtcfg.bin`; aun así,
+  configuración B. Toolbox nunca lo escribe en `crtcfg.bin`; aun así,
   desenchufa los mandos N64 antes de abrir un jtcore.
 - **N64 (0x15):** el módulo Analogizer de los repositorios que he revisado no
   implementa N64. Un core sin soporte que use `conf_AB = (tipo >= 16)` (como el

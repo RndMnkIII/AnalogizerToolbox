@@ -4,7 +4,7 @@
 # Uso: ./pack.sh [ruta/al/fichero.rbf]   (por defecto src/fpga/output_files/ap_core.rbf)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-CORE="RndMnkIII.AnalogizerCfg"
+CORE="RndMnkIII.AnalogizerToolbox"
 RBF="${1:-$ROOT/src/fpga/output_files/ap_core.rbf}"
 [ -f "$RBF" ] || { echo "ERROR: no encuentro $RBF (compila antes en Quartus)"; exit 1; }
 OUT="$ROOT/release"

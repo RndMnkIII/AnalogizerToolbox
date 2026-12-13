@@ -412,7 +412,7 @@ SLOT_COLS = (25, 28, 31, 34)                  # casillas P1..P4 de la asignacion
 def header(s, page):
     s.block(1, 1, "LOGO", "LOGO")
     s.block(1, 5, "TITLE", "TXT")
-    s.text(1, 27, "CONFIGURATOR", "AMB")
+    s.text(1, 32, "TOOLBOX", "AMB")
     s.text(2, 24, "ANALOGUE POCKET", "GREY")
     for n, (label, col, icon, icol) in enumerate(TABS):
         active = n == page
@@ -458,7 +458,7 @@ def build_pages():
 
     # ---- VIDEO
     s = pages[0]
-    for row, txt in ((8, "15 kHz  RGB / COMPONENT"), (12, "15 kHz  Y/C"), (15, "31 kHz  RGBHV (VGA)")):
+    for row, txt in ((8, "15 kHz  RGB / COMPONENT"), (12, "15 kHz  Y/C"), (15, "31 kHz  RGBHV (SVGA)")):
         s.text(row, 3, txt, "CYAN")
     for n, row in enumerate(ITEM_ROWS[0]):
         s.text(row, 5, VIDEO_MODES[n])
@@ -466,7 +466,7 @@ def build_pages():
     s.text(22, 3, "SWITCHES", "AMB")
     s.text(22, 14, "SOG", "GREY")
     s.text(22, 25, "A/B", "GREY")
-    s.text(24, 3, "31 kHz needs a VGA capable screen", "GREY")
+    s.text(24, 3, "31 kHz needs an SVGA capable screen", "GREY")
 
     # ---- SNAC
     s = pages[1]
@@ -678,7 +678,7 @@ def info_screen(title, box):
     s = Screen()
     s.block(1, 1, "LOGO", "LOGO")
     s.block(1, 5, "TITLE", "TXT")
-    s.text(1, 27, "CONFIGURATOR", "AMB")
+    s.text(1, 32, "TOOLBOX", "AMB")
     s.text(2, 24, "ANALOGUE POCKET", "GREY")
     s.text(4, 3, title, "AMB")
     s.text(5, 3, "/Assets/analogizer/common/", "GREY")

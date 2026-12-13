@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// video_timing.sv - Temporizacion de video del configurador (6 MHz, 1 px/ciclo)
+// video_timing.sv - Temporizacion de video de Analogizer Toolbox (6 MHz, 1 px/ciclo)
 //
 //  mode  nombre      lineas   H total  Fh         Fv
 //   0    CORE 240p   262      382      15,71 kHz  59,95 Hz  (la del menu)
