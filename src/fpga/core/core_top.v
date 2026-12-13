@@ -429,12 +429,14 @@ core_bridge_cmd icb (
 );
 
 //------------------------------------------------------------------ fichero
-wire        cfg_loaded, cfg_on_disk;
-wire [31:0] cfg_file_word, cfg_boot_word;
+wire        cfg_loaded, cfg_on_disk, cfg_on_disk2;
+wire [31:0] cfg_file_word, cfg_file_word2;      // analogizer.bin y crtcfg.bin
+wire [31:0] cfg_boot_word;
 wire        save_tgl, done_tgl;
-wire [31:0] save_word;
+wire [31:0] save_word, save_word2;
 wire [1:0]  res_stage;
 wire [2:0]  res_code;
+wire        res_file;
 
 cfg_file u_cfg (
     .clk                  ( clk_74a ),
@@ -446,15 +448,18 @@ cfg_file u_cfg (
     .rd_data              ( cfg_rd_data ),
     .dataslot_allcomplete ( dataslot_allcomplete ),
     .loaded               ( cfg_loaded ),
-    .found                ( ),
     .on_disk              ( cfg_on_disk ),
     .file_word            ( cfg_file_word ),
     .boot_word            ( cfg_boot_word ),
+    .on_disk2             ( cfg_on_disk2 ),
+    .file_word2           ( cfg_file_word2 ),
     .save_tgl             ( save_tgl ),
     .save_word            ( save_word ),
+    .save_word2           ( save_word2 ),
     .done_tgl             ( done_tgl ),
     .res_stage            ( res_stage ),
     .res_code             ( res_code ),
+    .res_file             ( res_file ),
     .ds_openfile          ( target_dataslot_openfile ),
     .ds_write             ( target_dataslot_write ),
     .ds_id                ( target_dataslot_id ),
@@ -557,11 +562,15 @@ ui_top u_ui (
     .loaded    ( cfg_loaded ),
     .on_disk   ( cfg_on_disk ),
     .file_word ( cfg_file_word ),
+    .on_disk2  ( cfg_on_disk2 ),
+    .file_word2( cfg_file_word2 ),
     .save_tgl  ( save_tgl ),
     .save_word ( save_word ),
+    .save_word2( save_word2 ),
     .done_tgl  ( done_tgl ),
     .res_stage ( res_stage ),
     .res_code  ( res_code ),
+    .res_file  ( res_file ),
     .port_btn     ( port_btn_vid ),
     .port_present ( present_vid ),
     .pk_btn       ( {keys4_vid[15:0], keys3_vid[15:0], keys2_vid[15:0], keys_vid[15:0]} ),

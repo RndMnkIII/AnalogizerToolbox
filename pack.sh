@@ -9,7 +9,7 @@ RBF="${1:-$ROOT/src/fpga/output_files/ap_core.rbf}"
 [ -f "$RBF" ] || { echo "ERROR: no encuentro $RBF (compila antes en Quartus)"; exit 1; }
 OUT="$ROOT/release"
 rm -rf "$OUT"
-mkdir -p "$OUT/Assets/analogizer/common"
+mkdir -p "$OUT/Assets/analogizer/common" "$OUT/Assets/jtpatreon/common"
 cp -r "$ROOT/dist/Cores" "$ROOT/dist/Platforms" "$OUT/"
 python3 -I - "$RBF" "$OUT/Cores/$CORE/bitstream.rbf_r" <<'PY'
 import sys

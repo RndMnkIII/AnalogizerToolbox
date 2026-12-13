@@ -21,7 +21,7 @@ sed -i -E "s/\b(phy_spi(mosi|miso|clk)) *<= *1'b[zZ];/spi_oe <= 1'b0;/" $P
 sed -i -E 's/\b(phy_spi(mosi|miso|clk)) *<= *([^;]+);/begin \1_o <= \3; spi_oe <= 1; end/' $P
 sed -i -E '0,/^\);/s//);\nreg spi_oe = 0;\nreg phy_spimosi_o = 0, phy_spimiso_o = 0, phy_spiclk_o = 0;\nassign phy_spimosi = spi_oe ? phy_spimosi_o : 1'"'"'bz;\nassign phy_spimiso = spi_oe ? phy_spimiso_o : 1'"'"'bz;\nassign phy_spiclk  = spi_oe ? phy_spiclk_o  : 1'"'"'bz;/' $P
 # espera a la Pocket: 4 ms en lugar de 5 s; "segundo" de la cuenta atras: 20 ms
-sed -i "s/TIMEOUT      = 32'd371_250_000/TIMEOUT      = 32'd300_000/" core/cfgtool/cfg_file.sv
+sed -i "s/TIMEOUT *= 32'd371_250_000/TIMEOUT = 32'd300_000/" core/cfgtool/cfg_file.sv
 sed -i "s/VT_SECOND    = 24'd6_000_000/VT_SECOND    = 24'd120_000/" core/cfgtool/ui_top.sv
 # la bienvenida se prueba en sim/ui; aqui se quita para no esperar 2,5 s
 sed -i "s/SPLASH_FRAMES = 8'd150/SPLASH_FRAMES = 8'd0/" core/cfgtool/ui_top.sv
@@ -29,7 +29,7 @@ sed -i "s/SPLASH_FRAMES = 8'd150/SPLASH_FRAMES = 8'd0/" core/cfgtool/ui_top.sv
 verilator --binary --timing -j 2 -O3 --x-assign fast --x-initial fast \
     -Wno-fatal -Wno-WIDTH -Wno-CASEINCOMPLETE -Wno-TIMESCALEMOD -Wno-PINMISSING \
     --top-module tb_core -o tbv \
-    core/cfgtool/ui_pkg.sv \
+    core/cfgtool/ui_pkg.sv core/cfgtool/jt_pkg.sv \
     "$ROOT/sim/tb_core.sv" "$ROOT/sim/stubs.sv" "$ROOT/sim/n64_pad_model.sv" \
     apf/io_bridge_peripheral.v apf/common.v core/core_bridge_cmd.v core/core_top.v \
     core/cfgtool/cfg_file.sv core/cfgtool/menu_ctrl.sv core/cfgtool/ui_view.sv \

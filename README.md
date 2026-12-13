@@ -1,12 +1,18 @@
 # Analogizer Configurator (core openFPGA para Analogue Pocket)
 
-Crea y modifica `/Assets/analogizer/common/analogizer.bin` desde la propia Pocket,
-sin utilidades externas, y permite probar los mandos y la salida de vídeo.
-Sin CPU: todo es SystemVerilog.
+Configura Analogizer desde la propia Pocket, sin utilidades externas, y permite
+probar los mandos y la salida de vídeo. Se elige una vez y al pulsar START se
+graban los dos archivos de configuración. Sin CPU: todo es SystemVerilog.
+
+| Archivo | Quién lo lee |
+|---|---|
+| `/Assets/analogizer/common/analogizer.bin` | los cores compatibles con Analogizer |
+| `/Assets/jtpatreon/common/crtcfg.bin` | los cores de Jotego (jtcores) |
 
 Contenido:
 [instalación](#instalación) ·
 [instrucciones de uso](#instrucciones-de-uso) ·
+[jtcores](#cores-de-jotego-jtcores) ·
 [probar mandos](#probar-mandos-pads) ·
 [probar vídeo](#probar-vídeo-crt) ·
 [pistola G-Con45](#probar-la-pistola-g-con45-guncon) ·
@@ -18,20 +24,25 @@ Contenido:
 1. Necesitas el paquete del core (la carpeta `release/`; cómo generarlo está en
    [compilar y empaquetar](#compilar-y-empaquetar)).
 2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
-   Comprueba que queda la carpeta `/Assets/analogizer/common/`: ahí se graba el
-   archivo. Si copias a mano y no existe, créala.
+   Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
+   `/Assets/jtpatreon/common/`: ahí se graban los archivos. Si copias a mano y no
+   existen, créalas. **Combina las carpetas, no las reemplaces** (Finder de macOS
+   las reemplaza si no se le indica otra cosa): en `jtpatreon` hay archivos de
+   los jtcores.
 3. En la Pocket: categoría **Utility**, plataforma **Analogizer Config**.
 
-Si ya tenías un `analogizer.bin` (por ejemplo, creado con la herramienta
-oficial), no hace falta borrarlo: el core lo lee y parte de él.
+Si ya tenías un `analogizer.bin` o un `crtcfg.bin` (por ejemplo, creados con las
+herramientas oficiales), no hace falta borrarlos: el core los lee y parte de
+ellos.
 
 ## Instrucciones de uso
 
 Lo normal son cuatro pasos:
 
 1. Abre el core y mira qué hay guardado.
-2. Elige las opciones en las pestañas.
-3. Pulsa **START** para grabar.
+2. Elige las opciones en las pestañas. La pestaña **JT** ya las copia para los
+   jtcores; solo hay que tocarla si quieres algo distinto en ellos.
+3. Pulsa **START** para grabar los dos archivos.
 4. Sal con **Analogue → Quit**.
 
 ### 1. Al arrancar: lo que hay guardado
@@ -51,9 +62,11 @@ resumen de `analogizer.bin` tal como está en la tarjeta:
 | `Pocket LCD` | Pantalla de la Pocket encendida (`ON`) o apagada |
 | `Core OSD` | OSD del core también en la salida Analogizer |
 | `File bytes` | Los 4 bytes del archivo, en hexadecimal |
+| `JTCORES` | Vídeo, SNAC y bytes de `crtcfg.bin`, o `Not found` si no existe |
 
-Si el archivo no existe se ve `analogizer.bin NOT FOUND` y los pasos para
-crearlo. **No se escribe nada en la tarjeta hasta que pulses START en el menú.**
+Si `analogizer.bin` no existe se ve `analogizer.bin NOT FOUND` y los pasos para
+crear los archivos. **No se escribe nada en la tarjeta hasta que pulses START en
+el menú.**
 
 Pulsa cualquier botón para entrar en el menú. Desde cualquier pestaña,
 **SELECT** vuelve al resumen. El resumen enseña siempre lo de la tarjeta, no lo
@@ -78,24 +91,27 @@ círculo relleno. Mover el cursor no cambia nada: hay que pulsar A.
 | **VIDEO** | RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL o scandoubler (0, 25, 50, 75 % y HQ2x, a 31 kHz) |
 | **SNAC** | Mando del puerto SNAC: ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES con A/B↔X/Y, teclado y ratón PS/2 (cuatro combinaciones), PlayStation digital o analógico, placa JVS o Nintendo 64 |
 | **MAP** | Qué puerto SNAC recibe cada jugador (P1 a P4) |
-| **REGION** | Autodetectar (con NTSC, PAL u otra si no se puede) o forzar una |
+| **REG** | Región: autodetectar (con NTSC, PAL u otra si no se puede) o forzar una |
 | **SETUP** | Activar Analogizer, mantener encendida la pantalla de la Pocket, OSD del core en Analogizer |
 | **PADS** | [Probar mandos](#probar-mandos-pads) (no cambia el archivo) |
 | **CRT** | [Probar modos de vídeo](#probar-vídeo-crt) (solo cambia el archivo si pulsas Y y luego START) |
+| **JT** | Vídeo y SNAC de los [jtcores](#cores-de-jotego-jtcores) |
 
 ### 3. Grabar
 
 Si hay cambios sin grabar, abajo aparece una banda ámbar
 `NOT SAVED: PRESS START`. Pulsa **START** y espera a `SAVED OK - YOU CAN QUIT`.
-A la derecha de esa línea se ven los 4 bytes que se graban.
+Se graban los dos archivos, primero `analogizer.bin` y después `crtcfg.bin`. A la
+derecha de esa línea se ven los 4 bytes de `analogizer.bin` (en la pestaña JT,
+los de `crtcfg.bin`).
 
-Si desactivas **Enable Analogizer**, el archivo se graba como cuatro ceros y el
-resto de opciones no se guardan.
+Si desactivas **Enable Analogizer**, `analogizer.bin` se graba como cuatro ceros y
+el resto de opciones no se guardan. `crtcfg.bin` también queda a ceros, salvo lo
+que hayas elegido a mano en la pestaña JT.
 
 ### 4. Salir y usar los otros cores
 
-Sal con **Analogue → Quit**. Los cores compatibles con Analogizer que usan este
-archivo lo leen al arrancar. Antes de encender el CRT o conectar mandos, deja los
+Sal con **Analogue → Quit**. Los cores compatibles leen su archivo al arrancar. Antes de encender el CRT o conectar mandos, deja los
 interruptores del adaptador como indica el resumen.
 
 ### Interruptores del adaptador
@@ -113,6 +129,40 @@ El core muestra un aviso cuando hay que moverlos.
 
 **Desenchufa los mandos antes de cambiar de tipo SNAC** y conecta el nuevo
 después de ajustar el interruptor A/B.
+
+## Cores de Jotego (jtcores)
+
+Los jtcores no leen `analogizer.bin`: usan `crtcfg.bin`, con otro formato y con
+menos opciones. La pestaña **JT** tiene dos columnas:
+
+| Columna | Opciones |
+|---|---|
+| VIDEO | `Same as VIDEO`, RGBS, RGsB, YPbPr, Y/C NTSC, Y/C PAL, scandoubler 0, 25, 50 o 75 %, `Video off` |
+| SNAC | `Same as SNAC`, ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES swap, PlayStation |
+
+La primera opción de cada columna (la que viene marcada) copia lo elegido en las
+pestañas VIDEO y SNAC, y sigue sus cambios. Debajo se ve lo que se grabará.
+
+Lo que `Same as` hace cuando los jtcores no tienen lo que has elegido:
+
+| En VIDEO o SNAC | En los jtcores |
+|---|---|
+| HQ2x | Scandoubler 0 % |
+| PlayStation analógico | PlayStation digital (no usan los sticks) |
+| Teclado y ratón PS/2, JVS, Nintendo 64 | Sin SNAC: puedes elegir otro mando a mano |
+| Analogizer desactivado | Vídeo y SNAC desactivados |
+
+Además:
+
+- No hay región, asignación de jugadores, apagado del LCD ni OSD. El primer mando
+  que se pulsa es el jugador 1.
+- Si en JT eliges un mando o un modo que necesita otra posición de los
+  interruptores, la pantalla avisa: `FOR jtcores: MOVE THE ... SWITCH`. Habrá que
+  moverlos al cambiar entre jtcores y los demás cores.
+- PlayStation necesita un jtcore reciente: el soporte entró en jtframe en octubre
+  de 2025.
+- Un `crtcfg.bin` que ya tuvieras se respeta: si coincide con lo que daría
+  `Same as` se muestra así, y si no, aparece la opción concreta.
 
 ## Probar mandos (PADS)
 
@@ -239,6 +289,8 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 | `analogizer.bin NOT FOUND` o `NO FILE: PRESS START` | Aún no existe el archivo | Elige las opciones y pulsa START |
 | `NOT SAVED: PRESS START` | Hay cambios sin grabar | Pulsa START antes de salir |
 | `ERROR n OPENING FILE` / `ERROR n WRITING FILE` | La Pocket ha devuelto el error `n` | Comprueba que existe `/Assets/analogizer/common/` y que la SD tiene sitio y se puede escribir; vuelve a pulsar START |
+| `NO crtcfg.bin: START` | Aún no existe el archivo de los jtcores | Pulsa START |
+| `ERROR n ON crtcfg.bin` | `analogizer.bin` se ha grabado, `crtcfg.bin` no | Comprueba que existe `/Assets/jtpatreon/common/` y pulsa START otra vez |
 | `NO REPLY FROM POCKET` | No ha contestado en 5 s | Pulsa START otra vez; si se repite, sal y abre el core de nuevo |
 | `UNKNOWN (0x..)` en el resumen | El archivo tiene un valor que esta versión no conoce | Para sustituirlo, marca otra opción en su pestaña y graba |
 | `DISABLED (not used)` | El archivo tiene Analogizer desactivado | SETUP → Enable Analogizer → START |
@@ -270,8 +322,32 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 Mismas reglas que la herramienta oficial: con Analogizer desactivado se graban
 cuatro ceros; con SNAC en `None` la asignación es 0.
 
+## Formato de `crtcfg.bin` (jtcores)
+
+4 bytes, el primero es el más alto:
+
+| Bits | Campo |
+|---|---|
+| 31 | Salida analógica activada |
+| 30, 29, 28, 27 | Bypass, YPbPr, Y/C, PAL |
+| 25, 23 | Sincronismo compuesto, SOG |
+| 22:21, 20 | Scanlines, scandoubler |
+| 16:12 | Mando SNAC (el bit 16 pone el adaptador en configuración B) |
+
+Ejemplo: RGBS con mando SNES es `82 00 30 00`. Sacado del código de
+[jtcores](https://github.com/jotego/jtcores) (`jtframe_pocket_base.sv`,
+`bin/jtcrtcfg.py`) y contrastado con
+[pocket-plugin-jotego-analogizer-config](https://github.com/mattpannella/pocket-plugin-jotego-analogizer-config).
+
 ## Avisos de compatibilidad
 
+- **Teclado PS/2 y jtcores:** en configuración A, jtframe
+  (`jtframe_analogizer.v`) usa siempre el pin 30 del cartucho como salida, y con
+  el adaptador PS/2 esa línea es el reloj del teclado. **Desenchufa el teclado y
+  el ratón PS/2 antes de abrir un jtcore.**
+- **N64 y jtcores:** el código 0x15 no existe en jtframe, que lo tomaría como
+  configuración B. El configurador nunca lo escribe en `crtcfg.bin`; aun así,
+  desenchufa los mandos N64 antes de abrir un jtcore.
 - **N64 (0x15):** el módulo Analogizer de los repositorios que he revisado no
   implementa N64. Un core sin soporte que use `conf_AB = (tipo >= 16)` (como el
   de Xain'd Sleena) tratará 0x15 como configuración B y pondrá el **pin 31 del
@@ -296,6 +372,7 @@ cuatro ceros; con SNAC en `None` la asignación es 0.
 ```
 src/fpga/core/core_top.v              interfaz APF, bridge, mandos y salidas
 src/fpga/core/cfgtool/cfg_file.sv     carga y guardado (comandos 0192 y 0184)
+src/fpga/core/cfgtool/jt_pkg.sv       formato de crtcfg.bin y equivalencias
 src/fpga/core/cfgtool/menu_ctrl.sv    estado del menu, resumen, avisos y pruebas
 src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
 src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
@@ -347,8 +424,8 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 163 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 2418 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 238 comprobaciones sin fallos.
+- **Core completo** (`sim/run.sh`): 2750 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
@@ -360,5 +437,11 @@ Todo en simulación, con Verilator 5:
 - **Salida analógica** con el módulo Analogizer real (sin SNAC), leyendo los pines
   con la pantalla del menú: RGBS y RGsB idénticos píxel a píxel; YPbPr y Y/C con
   la luminancia correcta (el color no se ha medido); scandoubler y HQ2x a 31,4 kHz.
+
+- **jtcores**: los dos archivos se guardan y se vuelven a leer en la simulación
+  del core, y los bytes de `crtcfg.bin` coinciden con los de las herramientas que
+  ya existen. **No se ha probado con ningún jtcore.** Tampoco está confirmado en
+  una Pocket que dejar `jtpatreon` como plataforma del core funcione como dice la
+  documentación, ni si la Pocket crea las carpetas que falten.
 
 **No está compilado en Quartus ni probado en una Pocket, en un CRT ni con mandos.**

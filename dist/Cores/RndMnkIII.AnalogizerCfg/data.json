@@ -12,6 +12,17 @@
                 "size_maximum": 64,
                 "address": "0xF7000000",
                 "nonvolatile": false
+            },
+            {
+                "name": "Jotego CRT",
+                "id": 11,
+                "required": false,
+                "parameters": "0x2000000",
+                "filename": "crtcfg.bin",
+                "extensions": ["bin"],
+                "size_maximum": 64,
+                "address": "0xF7001000",
+                "nonvolatile": false
             }
         ]
     }

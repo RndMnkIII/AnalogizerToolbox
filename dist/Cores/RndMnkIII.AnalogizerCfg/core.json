@@ -2,13 +2,13 @@
     "core": {
         "magic": "APF_VER_1",
         "metadata": {
-            "platform_ids": ["analogizercfg", "analogizer"],
+            "platform_ids": ["analogizercfg", "analogizer", "jtpatreon"],
             "shortname": "AnalogizerCfg",
-            "description": "Creates analogizer.bin from an on-screen menu",
+            "description": "Creates analogizer.bin and jtcores crtcfg.bin",
             "author": "RndMnkIII",
             "url": "https://github.com/RndMnkIII",
             "version": "1.0.0",
-            "date_release": "2026-12-12"
+            "date_release": "2026-12-13"
         },
         "framework": {
             "target_product": "Analogue Pocket",

@@ -7,7 +7,7 @@
 //
 // Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..12 avisos,
 // 13 prueba de la GunCon (sus valores los pone gun_test.sv), 14 resumen del
-// fichero y 15 resumen cuando el fichero no existe.
+// fichero, 15 resumen cuando el fichero no existe y 16 pestana JT.
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -36,6 +36,13 @@ module ui_view
     input  wire        info_on,       // resumen de analogizer.bin
     input  wire        disk_ok,
     input  wire [31:0] disk_word,
+    input  wire [3:0]  jt_vsel,       // jtcores: opcion elegida en cada columna
+    input  wire [3:0]  jt_ssel,
+    input  wire [3:0]  jt_video,      // ... y lo que se grabaria
+    input  wire [4:0]  jt_snac,
+    input  wire [31:0] jt_composed,
+    input  wire        jt_ok,         // crtcfg.bin
+    input  wire [31:0] jt_disk,
     input  wire        pad_on,
     input  wire        vt_on,
     input  wire [3:0]  vt_video,
@@ -74,14 +81,16 @@ module ui_view
     output reg  [15:0] wr_data
 );
     import ui_pkg::*;
+    import jt_pkg::*;
 
     localparam [2:0] PG_VIDEO = 3'd0, PG_SNAC = 3'd1, PG_ASSIGN = 3'd2,
                      PG_REGION = 3'd3, PG_GENERAL = 3'd4, PG_PAD = 3'd5,
-                     PG_VTEST = 3'd6;
-    localparam [3:0] ROM_MSG = 4'd7;
+                     PG_VTEST = 3'd6, PG_JT = 3'd7;
+    localparam [4:0] ROM_MSG = 5'd7;
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
                      NT_SOG = 3'd4, NT_GUN = 3'd5;
-    localparam [3:0] ROM_GUN = 4'd13, ROM_INFO = 4'd14, ROM_NOFILE = 4'd15;
+    localparam [4:0] ROM_GUN = 5'd13, ROM_INFO = 5'd14, ROM_NOFILE = 5'd15,
+                     ROM_JT = 5'd16;
     localparam [3:0] NONE = 4'hF;
     localparam [4:0] STATUS_ROW = 5'd28;
 
@@ -105,7 +114,7 @@ module ui_view
     function automatic [1:0] ab_of(input [4:0] code);
         case (code)
             5'h00:        ab_of = 2'd0;
-            5'h11, 5'h13: ab_of = 2'd2;
+            5'h10, 5'h11, 5'h12, 5'h13: ab_of = 2'd2;
             5'h14:        ab_of = 2'd3;
             default:      ab_of = 2'd1;
         endcase
@@ -187,6 +196,18 @@ module ui_view
     localparam [8*38-1:0] T_UNK    = "UNKNOWN (0x??)                        ";
     localparam [8*38-1:0] T_ENA    = "ENABLED                               ";
     localparam [8*38-1:0] T_DIS    = "DISABLED (not used)                   ";
+    localparam [8*38-1:0] T_JPS2   = "UNPLUG PS/2 KBD/MOUSE FOR jtcores     ";
+    localparam [8*38-1:0] T_JN64   = "UNPLUG THE N64 PADS FOR jtcores       ";
+    localparam [8*38-1:0] T_JNONE  = "SNAC TYPE NOT IN jtcores: NONE USED   ";
+    localparam [8*38-1:0] T_JSWAP  = "OTHER SNAC PAD: SWAP IT FOR jtcores   ";
+    localparam [8*38-1:0] T_JHQ2X  = "NO HQ2x IN jtcores: SCANDOUBLER 0%    ";
+    localparam [8*38-1:0] T_JOFF   = "ANALOGIZER OFF: \"SAME AS\" = OFF       ";
+    localparam [8*38-1:0] T_JSOG   = "FOR jtcores: MOVE THE SOG SWITCH      ";
+    localparam [8*38-1:0] T_JAB    = "FOR jtcores: MOVE THE A/B SWITCH      ";
+    localparam [8*38-1:0] T_JBOTH  = "FOR jtcores: MOVE SOG AND A/B         ";
+    localparam [8*38-1:0] T_JVOFF  = "Video off                             ";
+    localparam [8*38-1:0] T_NOJT   = "Not found: START will create it       ";
+    localparam [8*38-1:0] T_JTSEEN = "crtcfg.bin found: see the JT tab      ";
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
                           TM2 = "NTSC 480i 59.99Hz", TM3 = "PAL  288p 50.08Hz",
@@ -228,7 +249,7 @@ module ui_view
     endfunction
 
     //----------------------------------------------------------- etapa 0: ROM
-    (* romstyle = "M10K" *) reg [15:0] pages [0:16*2048-1];
+    (* romstyle = "M10K" *) reg [15:0] pages [0:17*2048-1];
     initial $readmemh(PAGES_FILE, pages);
 
     reg [5:0]  col = 6'd0;
@@ -245,26 +266,40 @@ module ui_view
     wire [2:0] f_region = disk_word[18:16];
     wire [5:0] f_sn     = snac_index(f_snac);
     wire       info_fields = info_on && disk_ok && f_ena;
+
+    // crtcfg.bin en el resumen
+    wire [3:0] jf_v     = jt_vdec(jt_disk[31:20]);
+    wire [4:0] jf_s     = jt_canon(jt_disk[16:12]);
+    wire       jf_known = (jt_sel_of(jf_s) != 4'd0);
+
+    // posicion de un codigo de jtframe en la lista SNAC (PlayStation: digital)
+    function automatic [4:0] jt_sidx(input [4:0] code);
+        reg [5:0] i;
+        begin
+            i = snac_index(code);
+            jt_sidx = (code == 5'h10) ? 5'd13 : i[4:0];
+        end
+    endfunction
     wire       in_box = (notice != NT_NONE) && (row >= NT_R0) && (row <= NT_R1) &&
                         (col >= NT_C0) && (col <= NT_C1);
 
     // textos que se copian de otra pantalla (mando, modo de video, mensajes)
     reg        copy;
-    reg [3:0]  cp_page;
+    reg [4:0]  cp_page;
     reg [4:0]  cp_row;
     reg [5:0]  cp_col;
     always @(*) begin
-        copy = 1'b0; cp_page = 4'd0; cp_row = row; cp_col = col;
+        copy = 1'b0; cp_page = 5'd0; cp_row = row; cp_col = col;
         if (pat_on) begin
             if (row == 5'd27 && col >= 6'd2 && col <= 6'd20) begin
-                copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+                copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
                 cp_row = item_row(PG_VIDEO, {1'b0, out_video}); cp_col = col + 6'd3;
             end
         end else if (in_box) begin
-            copy = 1'b1; cp_page = 4'd7 + {1'b0, notice};
+            copy = 1'b1; cp_page = ROM_MSG + {2'd0, notice};
             if ((notice == NT_SNAC || notice == NT_PAD) && row == 5'd12 &&
                 col >= 6'd8 && col <= 6'd34) begin
-                cp_page = {1'b0, PG_SNAC};
+                cp_page = {2'd0, PG_SNAC};
                 cp_row  = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
             end
         end else if (gun_on) begin
@@ -274,21 +309,31 @@ module ui_view
             cp_col = col - (INFO_COL - 6'd5);
             if (info_fields && col >= INFO_COL) begin
                 if (row == INFO_VIDEO && f_video <= 4'd9 && col < INFO_COL + 6'd19) begin
-                    copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+                    copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
                     cp_row = item_row(PG_VIDEO, {1'b0, f_video});
                 end
                 if (row == INFO_SNAC && f_sn[5] && col < INFO_COL + 6'd23) begin
-                    copy = 1'b1; cp_page = {1'b0, PG_SNAC};
+                    copy = 1'b1; cp_page = {2'd0, PG_SNAC};
                     cp_row = item_row(PG_SNAC, f_sn[4:0]);
                 end
                 if (row == INFO_PLAYERS && f_snac != 5'd0 && f_asg <= 4'd5 &&
                     col < INFO_COL + 6'd18) begin
-                    copy = 1'b1; cp_page = {1'b0, PG_ASSIGN};
+                    copy = 1'b1; cp_page = {2'd0, PG_ASSIGN};
                     cp_row = item_row(PG_ASSIGN, {1'b0, f_asg});
                 end
                 if (row == INFO_REGION && f_region <= 3'd5 && col < INFO_COL + 6'd23) begin
-                    copy = 1'b1; cp_page = {1'b0, PG_REGION};
+                    copy = 1'b1; cp_page = {2'd0, PG_REGION};
                     cp_row = item_row(PG_REGION, {2'd0, f_region});
+                end
+            end
+            if (disk_ok && jt_ok && col >= INFO_COL) begin
+                if (row == INFO_JVIDEO && jf_v <= 4'd8 && col < INFO_COL + 6'd19) begin
+                    copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
+                    cp_row = item_row(PG_VIDEO, {1'b0, jf_v});
+                end
+                if (row == INFO_JSNAC && jf_known && col < INFO_COL + 6'd23) begin
+                    copy = 1'b1; cp_page = {2'd0, PG_SNAC};
+                    cp_row = item_row(PG_SNAC, jt_sidx(jf_s));
                 end
             end
         end else if (row == STATUS_ROW) begin
@@ -296,19 +341,28 @@ module ui_view
                 copy = 1'b1; cp_page = ROM_MSG; cp_row = {1'b0, msg}; cp_col = col - 6'd1;
             end
         end else if (page == PG_PAD && row == 5'd8 && col >= 6'd8 && col <= 6'd32) begin
-            copy = 1'b1; cp_page = {1'b0, PG_SNAC};
+            copy = 1'b1; cp_page = {2'd0, PG_SNAC};
             cp_row = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
+        end else if (page == PG_JT && row == JTP_RV && jt_video <= 4'd8 &&
+                     col >= JTP_COL && col < JTP_COL + 6'd19) begin
+            copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
+            cp_row = item_row(PG_VIDEO, {1'b0, jt_video}); cp_col = col - (JTP_COL - 6'd5);
+        end else if (page == PG_JT && row == JTP_RS &&
+                     col >= JTP_COL && col < JTP_COL + 6'd23) begin
+            copy = 1'b1; cp_page = {2'd0, PG_SNAC};
+            cp_row = item_row(PG_SNAC, jt_sidx(jt_snac)); cp_col = col - (JTP_COL - 6'd5);
         end else if (page == PG_VTEST && row == 5'd20 && out_on &&
                      col >= 6'd11 && col <= 6'd33) begin
-            copy = 1'b1; cp_page = {1'b0, PG_VIDEO};
+            copy = 1'b1; cp_page = {2'd0, PG_VIDEO};
             cp_row = item_row(PG_VIDEO, {1'b0, out_video}); cp_col = col - 6'd6;
         end
     end
     wire [10:0] cp_cell  = ({6'd0, cp_row} << 5) + ({6'd0, cp_row} << 3) + {5'd0, cp_col};
-    wire [14:0] rom_addr = copy    ? {cp_page, cp_cell} :
+    wire [4:0]  tab_page = (page == PG_JT) ? ROM_JT : {2'd0, page};
+    wire [15:0] rom_addr = copy    ? {cp_page, cp_cell} :
                            gun_on  ? {ROM_GUN, cell_i}  :
                            info_on ? {disk_ok ? ROM_INFO : ROM_NOFILE, cell_i} :
-                                     {1'b0, page, cell_i};
+                                     {tab_page, cell_i};
 
     reg [15:0] q;
     reg [5:0]  col_q;
@@ -344,12 +398,19 @@ module ui_view
     assign gun_col = col_q;
 
     //------------------------------------------------------- listas y cursor
-    wire [5:0]  it      = row_item(page_q, row_q);
+    // en la pestana JT la columna (VIDEO o SNAC) la da la mitad de la pantalla
+    wire        jt_tab   = (page_q == PG_JT);
+    wire        jt_right = jt_tab && (col_q >= 6'd20);
+    wire        jt_row   = (row_q >= JTP_ROW0) && (row_q < JTP_ROW0 + JT_ITEMS);
+    wire [4:0]  jt_n     = row_q - JTP_ROW0;
+    wire [5:0]  it      = jt_tab ? (jt_row ? {1'b1, jt_right ? jt_n + JT_ITEMS : jt_n} : 6'd0)
+                                 : row_item(page_q, row_q);
     wire        is_item = it[5];
     wire [4:0]  item    = it[4:0];
     wire [11:0] bars    = bar_cols(page_q);
-    wire [5:0]  bar0    = bars[11:6];
-    wire [5:0]  bar1    = bars[5:0];
+    wire [5:0]  bar0    = jt_right ? 6'd21 : bars[11:6];
+    wire [5:0]  bar1    = jt_right ? 6'd37 : bars[5:0];
+    wire [5:0]  radio_col = jt_right ? 6'd22 : 6'd3;
     wire        on_cur  = is_item && inited && (item == cur);
 
     reg [4:0] sel_idx;
@@ -363,7 +424,8 @@ module ui_view
             default:            begin sel_idx = 5'd0;               sel_ok = 1'b0; end
         endcase
     end
-    wire is_sel = sel_ok && (item == sel_idx);
+    wire is_sel = jt_tab ? (jt_n == {1'b0, jt_right ? jt_ssel : jt_vsel})
+                         : sel_ok && (item == sel_idx);
 
     wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : osd;
 
@@ -415,6 +477,28 @@ module ui_view
     wire [31:0] ms_y = sdec(mouse[15:8]);
     wire [31:0] ms_w = sdec(mouse[23:16]);
 
+    //------------------------------------------------- pestana JT: notas
+    wire       m_ps2   = (snac >= 5'h0C) && (snac <= 5'h0F);
+    wire       m_n64   = (snac == 5'h15);
+    wire [4:0] m_auto  = jt_auto_s(1'b1, snac);       // lo que seria "como SNAC"
+    wire       jv_sog  = (jt_video == 4'd1) || (jt_video == 4'd2);
+    wire       mv_sog  = (video == 4'd1) || (video == 4'd2);
+    wire       d_sog   = ena && (jt_video != JV_OFF) && (jv_sog != mv_sog);
+    wire       d_ab    = ena && (ab_of(snac) == 2'd1 || ab_of(snac) == 2'd2) &&
+                         (ab_of(jt_snac) != 2'd0) && (ab_of(jt_snac) != ab_of(snac));
+
+    reg [8*38-1:0] jt_note;
+    reg            jt_has;
+    always @(*) begin
+        jt_has = 1'b1; jt_note = T_JOFF;
+        if (ena && m_ps2 && jt_snac != 5'd0)                            jt_note = T_JPS2;
+        else if (ena && m_n64 && jt_snac != 5'd0)                       jt_note = T_JN64;
+        else if (ena && jt_ssel == 4'd0 && snac != 5'd0 && m_auto == 5'd0) jt_note = T_JNONE;
+        else if (ena && snac != 5'd0 && jt_snac != 5'd0 && jt_snac != m_auto) jt_note = T_JSWAP;
+        else if (ena && jt_vsel == 4'd0 && video == 4'd9)               jt_note = T_JHQ2X;
+        else if (ena || (jt_vsel != 4'd0 && jt_ssel != 4'd0))           jt_has = 1'b0;
+    end
+
     //------------------------------------------------- linea de estado: bytes
     wire [5:0] hx = col_q - 6'd31;                        // 0..7
     reg  [3:0] nib;
@@ -429,12 +513,14 @@ module ui_view
             3'd6:    nib = composed[31:28];
             default: nib = composed[27:24];
         endcase
+        // crtcfg.bin es big-endian: en la pestana JT, sus bytes
+        if (page_q == PG_JT) nib = jt_composed[{~hx[2:0], 2'd0} +: 4];
     end
 
     //------------------------------------------------- resumen: valores
     wire [5:0] vi    = col_q - INFO_COL;                  // columna dentro del valor
     wire       f_sog = (f_video == 4'd1) || (f_video == 4'd2);
-    wire       f_dirty = disk_ok && (composed != disk_word);
+    wire       f_dirty = disk_ok && (composed != disk_word || (jt_ok && jt_composed != jt_disk));
 
     // valor que no esta en las listas: "UNKNOWN (0xNN)"
     reg        unk;
@@ -446,6 +532,8 @@ module ui_view
             INFO_SNAC:    begin unk = !f_sn[5];        unk_v = {3'd0, f_snac};  end
             INFO_PLAYERS: begin unk = f_snac != 5'd0 && f_asg > 4'd5; unk_v = {4'd0, f_asg}; end
             INFO_REGION:  begin unk = f_region > 3'd5; unk_v = {5'd0, f_region}; end
+            INFO_JVIDEO:  begin unk = jf_v == JV_UNK;   unk_v = jt_disk[31:24]; end
+            INFO_JSNAC:   begin unk = !jf_known;        unk_v = {3'd0, jt_disk[16:12]}; end
             default: ;
         endcase
     end
@@ -454,6 +542,7 @@ module ui_view
     wire [1:0] fb_n    = (vi < 6'd3) ? 2'd0 : (vi < 6'd6) ? 2'd1 : (vi < 6'd9) ? 2'd2 : 2'd3;
     wire [5:0] fb_pos  = vi - {3'd0, fb_n, 1'b0} - {4'd0, fb_n};      // vi - 3*n
     wire [7:0] fb_byte = disk_word[{fb_n, 3'd0} +: 8];
+    wire [7:0] jb_byte = jt_disk[{~fb_n, 3'd0} +: 8];                 // big-endian
 
     //---------------------------------------------------------------- mezcla
     wire [7:0] sec_t = (sec_left >= 4'd10) ? "1" : " ";
@@ -557,8 +646,40 @@ module ui_view
                             pal = PL_GREY;
                         end
                     end
+                    INFO_JVIDEO: begin
+                        if (unk) begin
+                            ch = txt(T_UNK, ti); pal = PL_RED;
+                            if (vi == 6'd11) ch = hexc(unk_v[7:4]);
+                            if (vi == 6'd12) ch = hexc(unk_v[3:0]);
+                        end else if (jf_v == JV_OFF) begin
+                            ch = txt(T_JVOFF, ti); pal = PL_TXT;
+                        end
+                    end
+                    INFO_JSNAC: begin
+                        if (unk) begin
+                            ch = txt(T_UNK, ti); pal = PL_RED;
+                            if (vi == 6'd11) ch = hexc(unk_v[7:4]);
+                            if (vi == 6'd12) ch = hexc(unk_v[3:0]);
+                        end
+                    end
+                    INFO_JBYTES: begin
+                        if (vi <= 6'd10) begin
+                            ch  = (fb_pos == 6'd0) ? hexc(jb_byte[7:4]) :
+                                  (fb_pos == 6'd1) ? hexc(jb_byte[3:0]) : 8'h20;
+                            pal = PL_GREY;
+                        end
+                    end
                     default: ;
                 endcase
+            end
+            // sin crtcfg.bin: fuera los rotulos de sus campos
+            if (disk_ok && !jt_ok && col_q >= 6'd3 && col_q <= 6'd37 &&
+                (row_q == INFO_JVIDEO || row_q == INFO_JSNAC || row_q == INFO_JBYTES)) begin
+                ti = col_q - 6'd3;
+                ch = (row_q == INFO_JVIDEO) ? txt(T_NOJT, ti) : 8'h20; pal = PL_GREY;
+            end
+            if (!disk_ok && jt_ok && row_q == INFO_JBYTES && col_q >= 6'd4 && col_q <= 6'd37) begin
+                ti = col_q - 6'd4; ch = txt(T_JTSEEN, ti); pal = PL_CYAN;
             end
             if (row_q == INFO_DIRTY && f_dirty && col_q >= 6'd3 && col_q <= 6'd36) begin
                 ti = col_q - 6'd3; ch = txt(T_DIRTY, ti); pal = PL_AMB;
@@ -572,7 +693,7 @@ module ui_view
                 else if (col_q > bar0 && col_q < bar1) pal = PL_SEL;
             end
             //-------------------------------- opcion marcada
-            if (is_item && col_q == 6'd3 && page_q != PG_GENERAL) begin
+            if (is_item && col_q == radio_col && page_q != PG_GENERAL) begin
                 ch  = is_sel ? CH_RADIO_ON : CH_RADIO_OFF;
                 pal = on_cur ? PL_SEL : is_sel ? PL_AMB : PL_GREY;
             end
@@ -584,6 +705,32 @@ module ui_view
                     end
                     if (col_q >= 6'd29 && col_q <= 6'd32) begin
                         ti = col_q - 6'd29; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
+                    end
+                end
+
+                PG_JT: begin
+                    if (row_q == JTP_RV) begin
+                        if (jt_video == JV_OFF) begin
+                            if (col_q >= JTP_COL && col_q < JTP_COL + 6'd12) begin
+                                ti = col_q - JTP_COL; ch = txt(T_JVOFF, ti); pal = PL_TXT;
+                            end
+                        end else if (col_q >= 6'd31 && col_q <= 6'd35) begin
+                            ti = col_q - 6'd31; {pal, ch} = sog_chip(ti[2:0], jv_sog);
+                        end
+                    end
+                    if (row_q == JTP_RS && ab_of(jt_snac) != 2'd0 &&
+                        col_q >= 6'd33 && col_q <= 6'd36) begin
+                        ti = col_q - 6'd33; {pal, ch} = ab_graphic(ti[1:0], ab_of(jt_snac));
+                    end
+                    if (col_q >= 6'd2 && col_q <= 6'd37) begin
+                        ti = col_q - 6'd2;
+                        if (row_q == JTP_N1 && jt_has) begin
+                            ch = txt(jt_note, ti); pal = PL_AMB;
+                        end
+                        if (row_q == JTP_N2 && (d_sog || d_ab)) begin
+                            ch = txt((d_sog && d_ab) ? T_JBOTH : d_sog ? T_JSOG : T_JAB, ti);
+                            pal = PL_RED;
+                        end
                     end
                 end
 
@@ -733,7 +880,7 @@ module ui_view
 
             //-------------------------------- linea de estado
             if (row_q == STATUS_ROW) begin
-                if ((msg == 4'd6 || msg == 4'd7) && col_q == 6'd10)
+                if ((msg == 4'd6 || msg == 4'd7 || msg == 4'd11) && col_q == 6'd10)
                     ch = 8'h30 + {5'd0, err_code};       // codigo de error de la APF
                 if (inited && col_q >= 6'd31 && col_q <= 6'd38) begin
                     ch  = hexc(nib);

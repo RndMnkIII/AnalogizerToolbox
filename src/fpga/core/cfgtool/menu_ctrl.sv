@@ -3,6 +3,8 @@
 //
 //  * Mantiene los campos de analogizer.bin y los compone como la herramienta
 //    oficial (AnalogizerConfigurator).
+//  * Y los de crtcfg.bin (jtcores, ver jt_pkg.sv): por defecto los mismos;
+//    la pestana JT permite cambiarlos.  START graba los dos.
 //  * Al arrancar muestra un resumen de lo que hay en el fichero (info_on);
 //    SELECT lo vuelve a abrir desde las pestanas.
 //  * Navegacion por pestanas, pruebas (PADS, CRT y GunCon) y avisos modales.
@@ -30,11 +32,15 @@ module menu_ctrl
     input  wire        loaded,
     input  wire        on_disk,
     input  wire [31:0] file_word,
+    input  wire        on_disk2,      // crtcfg.bin
+    input  wire [31:0] file_word2,
     output reg         save_tgl,
     output reg  [31:0] save_word,
+    output reg  [31:0] save_word2,
     input  wire        done_tgl,
     input  wire [1:0]  res_stage,
     input  wire [2:0]  res_code,
+    input  wire        res_file,      // el error fue en crtcfg.bin
 
     // estado que dibuja ui_view
     output reg         inited,
@@ -56,6 +62,15 @@ module menu_ctrl
     output reg         info_on,       // en pantalla
     output reg         disk_ok,       // existe el fichero en la SD
     output reg  [31:0] disk_word,     // y esto es lo que contiene
+
+    // jtcores (crtcfg.bin)
+    output reg  [3:0]  jt_vsel,       // 0 = como VIDEO; 1..10 (ver jt_pkg)
+    output reg  [3:0]  jt_ssel,       // 0 = como SNAC;  1..10
+    output wire [3:0]  jt_video,      // lo que se grabaria: 0..8, 9 = sin video
+    output wire [4:0]  jt_snac,       //                     codigo de jtframe
+    output wire [31:0] jt_composed,
+    output reg         jt_ok,         // existe crtcfg.bin en la SD
+    output reg  [31:0] jt_disk,       // y esto es lo que contiene
 
     // pruebas
     output reg         pad_on,        // SNAC activo (PADS)
@@ -104,10 +119,11 @@ module menu_ctrl
     output wire [2:0]  tmode_run      // temporizacion que se usa de verdad
 );
     import ui_pkg::*;
+    import jt_pkg::*;
 
     localparam [2:0] PG_VIDEO = 3'd0, PG_SNAC = 3'd1, PG_ASSIGN = 3'd2,
                      PG_REGION = 3'd3, PG_GENERAL = 3'd4, PG_PAD = 3'd5,
-                     PG_VTEST = 3'd6;
+                     PG_VTEST = 3'd6, PG_JT = 3'd7;
 
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
                      NT_STOP = 3'd3, NT_SOG = 3'd4, NT_GUN = 3'd5;
@@ -120,7 +136,7 @@ module menu_ctrl
     localparam [3:0] MSG_LOADING = 4'd0, MSG_LOADED = 4'd1, MSG_NOFILE = 4'd2,
                      MSG_MODIFIED = 4'd3, MSG_SAVING = 4'd4, MSG_SAVED = 4'd5,
                      MSG_ERR_OPEN = 4'd6, MSG_ERR_WRITE = 4'd7, MSG_TIMEOUT = 4'd8,
-                     MSG_SNAC_ON = 4'd9;
+                     MSG_SNAC_ON = 4'd9, MSG_NOJT = 4'd10, MSG_ERR_JT = 4'd11;
 
     localparam [3:0] NONE = 4'hF;
 
@@ -138,6 +154,7 @@ module menu_ctrl
     reg        saving = 1'b0;
     reg        just_saved = 1'b0;
     reg [1:0]  err_stage = 2'd0;
+    reg        err_file = 1'b0;
 
     // video con el que arranco el core (lo que sale si no se esta probando nada)
     reg [3:0]  boot_video = 4'd0;
@@ -152,7 +169,7 @@ module menu_ctrl
     reg        leave_prev = 1'b0;    // hacia donde se iba al salir de PADS
 
     initial begin
-        save_tgl = 1'b0; save_word = 32'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
+        save_tgl = 1'b0; save_word = 32'd0; save_word2 = 32'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
         pad_on = 1'b0; vt_on = 1'b0; vt_video = 4'd0; tmode = 3'd0;
         pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
         sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
@@ -160,6 +177,7 @@ module menu_ctrl
         gun_on = 1'b0; gun_arm = 1'b0; gun_clr = 1'b0;
         req_tgl = 1'b0; req_idx = 4'd0; req_data = 32'd0;
         info_on = 1'b0; disk_ok = 1'b0; disk_word = 32'd0;
+        jt_vsel = 4'd0; jt_ssel = 4'd0; jt_ok = 1'b0; jt_disk = 32'd0;
     end
 
     // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
@@ -199,7 +217,27 @@ module menu_ctrl
     assign assign_eff = (snac == 5'd0) ? 4'd0 : assign_sel;
     assign composed   = ena ? {13'd0, region, osd, ~screen_on, video, assign_eff, 1'b1, snac}
                             : 32'd0;
-    wire   modified   = !disk_ok || (composed != disk_word);
+
+    // jtcores: cada opcion sigue a la principal mientras no se elija otra
+    assign jt_video    = (jt_vsel == 4'd0) ? jt_auto_v(ena, video) : jt_vsel - 4'd1;
+    assign jt_snac     = (jt_ssel == 4'd0) ? jt_auto_s(ena, snac)  : jt_code_of(jt_ssel);
+    assign jt_composed = {jt_vbits(jt_video), 3'd0, jt_snac, 12'd0};
+
+    wire   main_diff  = !disk_ok || (composed != disk_word);
+    wire   jt_diff    = !jt_ok || (jt_composed != jt_disk);
+    wire   modified   = main_diff || jt_diff;
+
+    // al arrancar: si crtcfg.bin coincide con lo que saldria de analogizer.bin
+    // la opcion queda en "igual que", si no se respeta lo que diga el fichero
+    wire       boot_e = on_disk ? file_word[5]     : 1'b1;
+    wire [3:0] boot_v = on_disk ? file_word[13:10] : 4'd0;
+    wire [4:0] boot_s = on_disk ? file_word[4:0]   : 5'd0;
+    wire [3:0] file_v = jt_vdec(file_word2[31:20]);
+    wire [4:0] file_s = jt_canon(file_word2[16:12]);
+    wire [3:0] init_vsel = (!on_disk2 || file_v == JV_UNK || file_v == jt_auto_v(boot_e, boot_v))
+                           ? 4'd0 : file_v + 4'd1;
+    wire [3:0] init_ssel = (!on_disk2 || file_s == jt_auto_s(boot_e, boot_s))
+                           ? 4'd0 : jt_sel_of(file_s);
 
     //---------------------------------------------------------- tabla de SNAC
     function [4:0] snac_code(input [4:0] idx);
@@ -245,8 +283,8 @@ module menu_ctrl
     wire [4:0] cur_next = k_up   ? ((cur == 5'd0) ? n_last : cur - 5'd1)
                                  : ((cur >= n_last) ? 5'd0 : cur + 5'd1);
 
-    wire [2:0] page_prev = (page == PG_VIDEO) ? PG_VTEST : page - 3'd1;
-    wire [2:0] page_next = (page == PG_VTEST) ? PG_VIDEO : page + 3'd1;
+    wire [2:0] page_prev = page - 3'd1;        // las 8 pestanas, en circulo
+    wire [2:0] page_next = page + 3'd1;
 
     // siguiente temporizacion al pulsar X (con 31 kHz no hay entrelazado)
     wire [3:0] x_video = vt_on ? vt_video : start_video;
@@ -284,6 +322,7 @@ module menu_ctrl
         if (rst) begin
             inited <= 1'b0; page <= PG_VIDEO; saving <= 1'b0; just_saved <= 1'b0;
             err_stage <= 2'd0; err_code <= 3'd0; disk_ok <= 1'b0;
+            err_file <= 1'b0; jt_ok <= 1'b0; jt_vsel <= 4'd0; jt_ssel <= 4'd0;
             ena <= 1'b1; snac <= 5'd0; assign_sel <= 4'd0; video <= 4'd0;
             screen_on <= 1'b1; osd <= 1'b0; region <= 3'd0;
             cur <= 5'd0;
@@ -297,6 +336,12 @@ module menu_ctrl
             if (loaded_s) begin
                 inited  <= 1'b1;
                 info_on <= 1'b1;
+                jt_vsel <= init_vsel;
+                jt_ssel <= init_ssel;
+                if (on_disk2) begin
+                    jt_ok   <= 1'b1;
+                    jt_disk <= file_word2;
+                end
                 if (on_disk) begin
                     disk_ok    <= 1'b1;
                     disk_word  <= file_word;
@@ -436,6 +481,10 @@ module menu_ctrl
                         end
                         PG_ASSIGN: assign_sel <= cur[3:0];
                         PG_REGION: region     <= cur[2:0];
+                        PG_JT: begin           // columna VIDEO y columna SNAC
+                            if (cur < JT_ITEMS) jt_vsel <= cur[3:0];
+                            else                jt_ssel <= 4'(cur - JT_ITEMS);
+                        end
                         default: begin                                 // PG_GENERAL
                             if (cur == 5'd0)      ena       <= ~ena;
                             else if (cur == 5'd1) screen_on <= ~screen_on;
@@ -466,6 +515,7 @@ module menu_ctrl
 
             if (k_start && !saving) begin
                 save_word  <= composed;
+                save_word2 <= jt_composed;
                 save_tgl   <= ~save_tgl;
                 saving     <= 1'b1;
                 just_saved <= 1'b0;
@@ -477,9 +527,15 @@ module menu_ctrl
             saving    <= 1'b0;
             err_stage <= res_stage;    // estables antes de cambiar done_tgl
             err_code  <= res_code;
-            if (res_stage == 2'd0) begin
+            err_file  <= res_file;
+            // si fallo el segundo, el primero si se grabo
+            if (res_stage == 2'd0 || res_file) begin
                 disk_ok    <= 1'b1;
                 disk_word  <= save_word;
+            end
+            if (res_stage == 2'd0) begin
+                jt_ok      <= 1'b1;
+                jt_disk    <= save_word2;
                 just_saved <= 1'b1;
             end
         end
@@ -496,10 +552,12 @@ module menu_ctrl
         if (!inited)                              msg = MSG_LOADING;
         else if (pad_on && snac != 5'd0)          msg = MSG_SNAC_ON;
         else if (saving)                          msg = MSG_SAVING;
+        else if (err_stage == 2'd3)               msg = MSG_TIMEOUT;
+        else if (err_stage != 2'd0 && err_file)   msg = MSG_ERR_JT;
         else if (err_stage == 2'd1)               msg = MSG_ERR_OPEN;
         else if (err_stage == 2'd2)               msg = MSG_ERR_WRITE;
-        else if (err_stage == 2'd3)               msg = MSG_TIMEOUT;
         else if (!disk_ok)                        msg = MSG_NOFILE;
+        else if (!main_diff && !jt_ok)            msg = MSG_NOJT;
         else if (modified)                        msg = MSG_MODIFIED;
         else if (just_saved)                      msg = MSG_SAVED;
         else                                      msg = MSG_LOADED;

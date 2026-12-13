@@ -149,6 +149,11 @@ module tb_core;
     reg [7:0] fbytes [0:127];
     reg       fexists = 0;
     integer   fsize = 0;
+    reg [7:0] jbytes [0:127];         // crtcfg.bin (jtcores, slot 11)
+    reg       jexists = 0;
+    integer   jsize = 0;
+    integer   inj_open_jt = -1;       // >=0: error solo al abrir crtcfg.bin
+    reg [31:0] wr_slot = 0;
 
     integer   inj_open = -1, inj_write = -1;   // >=0: devolver ese error
     reg       inj_mute = 0;                    // no contestar
@@ -188,20 +193,28 @@ module tb_core;
                     16'h0192: begin
                         reg32(32'hF800_1020, slot);
                         reg32(32'hF800_1024, p1);
-                        check(slot === 32'd10, "openfile: slot id != 10");
+                        check(slot === 32'd10 || slot === 32'd11, "openfile: slot id");
                         bus_read_block(p1, 66);
                         last_path = 0;
                         for (i = 0; i < 256; i = i + 1) begin
                             ch = block[i/4] >> (24 - 8*(i%4));
                             if (ch != 0) last_path = {last_path[2039:0], ch};
                         end
-                        check(last_path == "/Assets/analogizer/common/analogizer.bin",
+                        check(last_path == (slot === 32'd11 ? "/Assets/jtpatreon/common/crtcfg.bin"
+                                                            : "/Assets/analogizer/common/analogizer.bin"),
                               "openfile: ruta incorrecta");
                         check(block[64] === 32'd3, "openfile: flags != 3");
                         check(block[65] === 32'd4, "openfile: tamano != 4");
                         n_open = n_open + 1;
                         if (inj_open >= 0) result = inj_open;
-                        else begin
+                        else if (slot === 32'd11) begin
+                            if (inj_open_jt >= 0) result = inj_open_jt;
+                            else begin
+                                result = jexists ? 0 : 1;
+                                for (i = (jexists ? jsize : 0); i < block[65]; i = i + 1) jbytes[i] = 0;
+                                jexists = 1; jsize = block[65];
+                            end
+                        end else begin
                             result = fexists ? 0 : 1;
                             for (i = (fexists ? fsize : 0); i < block[65]; i = i + 1) fbytes[i] = 0;
                             fexists = 1; fsize = block[65];
@@ -212,12 +225,14 @@ module tb_core;
                         reg32(32'hF800_1024, p1);      // offset en el slot
                         reg32(32'hF800_1028, p2);      // direccion del bridge
                         reg32(32'hF800_102C, p3);      // longitud
-                        check(slot === 32'd10 && p1 === 0 && p3 === 32'd4, "write: parametros");
+                        check((slot === 32'd10 || slot === 32'd11) && p1 === 0 && p3 === 32'd4,
+                              "write: parametros");
                         bus_read_block(p2, (p3 + 3) / 4);
                         n_write = n_write + 1;
                         if (inj_write >= 0) result = inj_write;
                         else for (i = 0; i < p3; i = i + 1)
-                            fbytes[p1 + i] = block[i/4] >> (24 - 8*(i%4));
+                            if (slot === 32'd11) jbytes[p1 + i] = block[i/4] >> (24 - 8*(i%4));
+                            else                 fbytes[p1 + i] = block[i/4] >> (24 - 8*(i%4));
                     end
                     default: check(0, "comando Target inesperado");
                     endcase
@@ -241,6 +256,11 @@ module tb_core;
                 host_cmd(16'h0082, 32'd10, fsize);
                 for (i = 0; i < fsize; i = i + 4)
                     bus_write(32'hF700_0000 + i, {fbytes[i], fbytes[i+1], fbytes[i+2], fbytes[i+3]});
+            end
+            if (jexists) begin
+                host_cmd(16'h0082, 32'd11, jsize);
+                for (i = 0; i < jsize; i = i + 4)
+                    bus_write(32'hF700_1000 + i, {jbytes[i], jbytes[i+1], jbytes[i+2], jbytes[i+3]});
             end
             host_cmd(16'h008F, 0, 0);
             if (persist) begin                  // ajustes guardados: antes de soltar el reset
@@ -458,6 +478,10 @@ module tb_core;
         file_le = {fbytes[3], fbytes[2], fbytes[1], fbytes[0]};
     endfunction
 
+    function [31:0] jt_be(input dummy);
+        jt_be = {jbytes[0], jbytes[1], jbytes[2], jbytes[3]};
+    endfunction
+
     // formula de la herramienta oficial
     function [31:0] official(input integer ena, input integer blank, input integer osd,
                              input integer snac, input integer asg, input integer video,
@@ -517,9 +541,11 @@ module tb_core;
         #600_000;
         check(has(28, "NO FILE: PRESS START"), "sigue sin fichero");
         save_and_serve;
-        check(n_open == 1 && n_write == 1, "un open y un write");
+        check(n_open == 2 && n_write == 2, "dos open y dos write");
         check(fexists && fsize == 4, "fichero de 4 bytes");
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 3, 1), "bytes = formula oficial");
+        // jtcores: Y/C NTSC y, como no tienen N64, sin SNAC
+        check(jexists && jsize == 4 && jt_be(0) === 32'h9000_0000, "crtcfg.bin = 90 00 00 00");
         check(has(28, "SAVED OK - YOU CAN QUIT"), "estado SAVED OK");
         $display("   analogizer.bin = %02x %02x %02x %02x", fbytes[0], fbytes[1], fbytes[2], fbytes[3]);
 
@@ -540,12 +566,13 @@ module tb_core;
         check(dut.analogizer.analogizer_config[13:10] === 4'd3, "la salida no cambia en caliente");
         save_and_serve;
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 9, 1), "guardado HQ2x");
+        check(jt_be(0) === 32'h8010_0000, "jtcores: HQ2x queda en doblador 0%");
 
         $display("== 3. Errores de la Pocket");
         press(K_UP); press(K_A); accept_notice;          // SC 75%
         inj_open = 4; save_and_serve; inj_open = -1;
         check(has(28, "ERROR 4 OPENING FILE"), "error al abrir");
-        check(n_write == 2, "tras fallar open no se escribe");
+        check(n_write == 4, "tras fallar open no se escribe");
         inj_write = 2; save_and_serve; inj_write = -1;
         check(has(28, "ERROR 2 WRITING FILE"), "error al escribir");
         check(dut.u_cfg.file_word === official(1, 0, 1, 'h15, 2, 9, 1), "file_word sin cambios");
@@ -559,6 +586,7 @@ module tb_core;
         save_and_serve;
         check(has(28, "SAVED OK"), "recupera tras errores");
         check(file_le(0) === official(1, 0, 1, 'h15, 2, 8, 1), "guardado SC 75%");
+        check(jt_be(0) === 32'h8070_0000, "jtcores: SC 75%");
 
         $display("== 4. Reglas de la herramienta oficial");
         press(K_R1); press(K_A); accept_notice;          // SNAC: None (primera)
@@ -566,21 +594,26 @@ module tb_core;
         check(file_le(0) === official(1, 0, 1, 0, 0, 8, 1), "SNAC None => asignacion 0");
         press_n(K_R1, 3); press(K_A);                    // SETUP: desactivar Analogizer
         save_and_serve;
-        check(file_le(0) === 32'd0, "Analogizer off => 00 00 00 00");
+        check(file_le(0) === 32'd0 && jt_be(0) === 32'd0, "Analogizer off => 00 00 00 00 los dos");
 
         $display("== 5. Fichero escrito por la herramienta oficial (todas las opciones)");
         {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 1, 0, 'h13, 5, 4, 5);
         fexists = 1; fsize = 4;
+        {jbytes[0], jbytes[1], jbytes[2], jbytes[3]} = 32'h8200_3000;   // jtcores: RGBS + SNES
+        jexists = 1; jsize = 4;
         ver_resumen = 1; power_cycle; ver_resumen = 0; #600_000;
         check(has(4, "YOUR analogizer.bin") && has(9, "ENABLED"), "resumen del fichero");
-        check(has(11, "Y/C PAL") && has(13, "PlayStation analog"), "resumen: video y SNAC");
-        check(has(16, "Ports 1-4 to P1-P4") && has(17, "Force other"), "resumen: mandos y region");
-        check(has(19, "OFF") && has(20, "OFF") && has(22, "73 51 05 00"), "resumen: LCD, OSD y bytes");
+        check(has(10, "Y/C PAL") && has(12, "PlayStation analog"), "resumen: video y SNAC");
+        check(has(14, "Ports 1-4 to P1-P4") && has(15, "Force other"), "resumen: mandos y region");
+        check(has(16, "OFF") && has(17, "OFF") && has(18, "73 51 05 00"), "resumen: LCD, OSD y bytes");
+        check(has(20, "RGBS") && has(21, "SNES") && has(22, "82 00 30 00"), "resumen: crtcfg.bin");
         capture("00_resumen_con_fichero");
         press(K_A); #600_000;
         check(has(28, "FILE LOADED"), "cargado");
         check(`WORD === official(1, 1, 0, 'h13, 5, 4, 5), "todas las opciones reflejadas");
         check(dut.analogizer.PALFLAG === 1'b1 && dut.analogizer.analogizer_config[13:10] === 4'd4, "PAL");
+        check(dut.u_ui.u_menu.jt_composed === 32'h8200_3000, "crtcfg.bin cargado");
+        jexists = 0;
 
         $display("== 6. El cursor vuelve a la primera opcion al cambiar de pestana");
         press_n(K_DOWN, 3);
@@ -692,7 +725,7 @@ module tb_core;
         $display("== 8. Prueba de video");
         {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 0, 0, 0, 0, 0, 0);
         power_cycle; #600_000;
-        press(K_L1); #600_000;                              // desde VIDEO, hacia atras
+        press_n(K_L1, 2); #600_000;                         // desde VIDEO, hacia atras
         check(`PAGE == 6 && has(7, "CRT TEST"), "pestana CRT");
         check(has(19, "CORE 240p"), "temporizacion de partida");
         check(has(22, "OUTPUT AS WHEN THE CORE STARTED"), "sin prueba");
@@ -741,7 +774,7 @@ module tb_core;
         check(dut.u_ui.u_menu.video == 3, "Y marca el modo probado");
         check(has(28, "NOT SAVED: PRESS START"), "queda por grabar");
         press(K_R1); accept_notice; #600_000;
-        check(`PAGE == 0 && dut.analogizer.analogizer_config[13:10] === 4'd0 && !dut.u_ui.u_menu.vt_on,
+        check(`PAGE == 7 && dut.analogizer.analogizer_config[13:10] === 4'd0 && !dut.u_ui.u_menu.vt_on,
               "al salir vuelve la salida de arranque");
 
         //----------------------------------------------------------------- GunCon
@@ -841,6 +874,36 @@ module tb_core;
         check(opt_v === 32'd4, "la Pocket lee lo cambiado con los botones");
         persist = 0;
 
+        $display("== 11. jtcores: pestana JT, grabar los dos ficheros y releer");
+        {fbytes[3], fbytes[2], fbytes[1], fbytes[0]} = official(1, 0, 0, 'h11, 0, 2, 0);   // YPbPr + PSX
+        fexists = 1; fsize = 4; jexists = 0;
+        ver_resumen = 1; power_cycle; ver_resumen = 0; #600_000;
+        check(has(20, "Not found: START will create it"), "resumen sin crtcfg.bin");
+        press(K_A); #600_000;
+        check(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
+        press(K_L1); #600_000;
+        check(`PAGE == 7 && has(7, "JTCORES  crtcfg.bin"), "pestana JT");
+        check(has(21, "YPbPr component") && has(22, "PlayStation digital"), "igual que VIDEO y SNAC");
+        check(has(28, "A0810000"), "bytes de crtcfg.bin");
+        n_open = 0; n_write = 0; save_and_serve;
+        check(n_open == 2 && n_write == 2 && jt_be(0) === 32'hA081_0000, "crtcfg.bin = a0 81 00 00");
+        check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 0), "analogizer.bin igual");
+        check(has(28, "SAVED OK - YOU CAN QUIT"), "guardados los dos");
+        press(K_DOWN); press(K_A);                        // video: RGBS
+        press_n(K_DOWN, 14); press(K_A); #600_000;        // SNAC: SNES
+        check(has(23, "OTHER SNAC PAD") && has(24, "MOVE SOG AND A/B"), "avisos");
+        capture("04_jtcores");
+        inj_open_jt = 3; save_and_serve; inj_open_jt = -1;
+        check(has(28, "ERROR 3 ON crtcfg.bin") && jt_be(0) === 32'hA081_0000, "falla solo el segundo");
+        save_and_serve;
+        check(jt_be(0) === 32'h8200_3000, "RGBS + SNES = 82 00 30 00");
+        $display("   crtcfg.bin = %02x %02x %02x %02x", jbytes[0], jbytes[1], jbytes[2], jbytes[3]);
+        power_cycle; #600_000;
+        check(has(28, "FILE LOADED") && dut.u_ui.u_menu.jt_vsel == 1 && dut.u_ui.u_menu.jt_ssel == 4,
+              "al volver a arrancar se respetan");
+        check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1,
+              "este core sigue con analogizer.bin");
+
         $display("%0d comprobaciones, %0d fallos", checks, errors);
         $finish;
     end
@@ -852,7 +915,7 @@ module tb_core;
     end
 
     initial begin
-        #4_000_000_000;
+        #(64'd6_000_000_000);
         $display("TIMEOUT global"); $finish;
     end
 endmodule

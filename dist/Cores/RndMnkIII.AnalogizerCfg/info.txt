@@ -1,6 +1,7 @@
 Analogizer Configurator
 
-Creates /Assets/analogizer/common/analogizer.bin.
+Creates the Analogizer settings files:
+analogizer.bin and jtcores crtcfg.bin.
 
 L,R: change tab    UP,DOWN: move
 A: select          START: save

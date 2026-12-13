@@ -11,6 +11,7 @@ if not exist "%RBF%" ( echo ERROR: no encuentro "%RBF%" - compila antes en Quart
 set "OUT=%ROOT%release"
 if exist "%OUT%" rmdir /s /q "%OUT%"
 mkdir "%OUT%\Assets\analogizer\common"
+mkdir "%OUT%\Assets\jtpatreon\common"
 xcopy /e /i /q /y "%ROOT%dist\Cores" "%OUT%\Cores" >nul
 xcopy /e /i /q /y "%ROOT%dist\Platforms" "%OUT%\Platforms" >nul
 powershell -NoProfile -Command "$l=[byte[]](0..255|ForEach-Object{$r=0;for($j=0;$j -lt 8;$j++){if($_ -band (1 -shl $j)){$r=$r -bor (128 -shr $j)}};$r}); $b=[IO.File]::ReadAllBytes('%RBF%'); for($i=0;$i -lt $b.Length;$i++){$b[$i]=$l[$b[$i]]}; [IO.File]::WriteAllBytes('%OUT%\Cores\%CORE%\bitstream.rbf_r',$b)"

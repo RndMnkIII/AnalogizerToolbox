@@ -34,11 +34,15 @@ module ui_top #(
     input  wire        loaded,
     input  wire        on_disk,
     input  wire [31:0] file_word,
+    input  wire        on_disk2,      // crtcfg.bin (jtcores)
+    input  wire [31:0] file_word2,
     output wire        save_tgl,
     output wire [31:0] save_word,
+    output wire [31:0] save_word2,
     input  wire        done_tgl,
     input  wire [1:0]  res_stage,
     input  wire [2:0]  res_code,
+    input  wire        res_file,
 
     // mandos para PADS (ya sincronizados a clk_vid)
     input  wire [63:0] port_btn,
@@ -103,7 +107,10 @@ module ui_top #(
     wire [2:0]  page, region, tmode, pat_sel, notice, err_code;
     wire [4:0]  cur, snac;
     wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, armed, out_video;
-    wire [31:0] composed;
+    wire [31:0] composed, jt_composed, jt_disk;
+    wire [3:0]  jt_vsel, jt_ssel, jt_video;
+    wire [4:0]  jt_snac;
+    wire        jt_ok;
 
     wire        gun_pal, gun_comp, gun_arm, gun_clr, gun_hit, gun_ovl;
     wire        cal_set;
@@ -146,8 +153,11 @@ module ui_top #(
     ) u_menu (
         .clk(clk_vid), .rst(rst), .keys(menu_keys),
         .loaded(loaded), .on_disk(on_disk), .file_word(file_word),
-        .save_tgl(save_tgl), .save_word(save_word),
-        .done_tgl(done_tgl), .res_stage(res_stage), .res_code(res_code),
+        .on_disk2(on_disk2), .file_word2(file_word2),
+        .save_tgl(save_tgl), .save_word(save_word), .save_word2(save_word2),
+        .done_tgl(done_tgl), .res_stage(res_stage), .res_code(res_code), .res_file(res_file),
+        .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),
+        .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk),
         .inited(inited), .page(page), .cur(cur), .ena(ena), .snac(snac),
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
         .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
@@ -178,6 +188,8 @@ module ui_top #(
         .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
         .msg(msg), .err_code(err_code),
         .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
+        .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),
+        .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
         .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),

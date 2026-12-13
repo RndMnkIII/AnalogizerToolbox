@@ -174,6 +174,8 @@ int main(int argc, char** argv) {
     // fichero en la SD: N64, habilitado, asignacion P1,P2, video YPbPr
     uint32_t word = 0x15u | (1u << 5) | (2u << 6) | (2u << 10);
     t->rst = 1; t->keys = 0; t->done_tgl = 0; t->loaded = 0; t->on_disk = 1; t->file_word = word;
+    t->on_disk2 = 1; t->file_word2 = 0xA0800000u;   // crtcfg.bin a juego: YPbPr, sin SNAC (no hay N64)
+    t->res_stage = 0; t->res_code = 0; t->res_file = 0;
     t->pk_type = 0x0001;                 // Pocket
     run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
 
@@ -192,14 +194,16 @@ int main(int argc, char** argv) {
     CHECK(t->d_info && t->d_disk_ok, "sin resumen al arrancar");
     CHECK(has(4, "YOUR analogizer.bin"), "titulo del resumen");
     CHECK(has(9, "Analogizer") && has(9, "ENABLED"), "resumen: activado");
-    CHECK(has(11, "YPbPr component"), "resumen: video");
-    CHECK(has(12, "ON"), "resumen: SOG");
-    CHECK(has(13, "Nintendo 64, up to 4"), "resumen: SNAC");
-    CHECK(has(16, "Ports 1,2 to P1,P2"), "resumen: jugadores");
-    CHECK(has(17, "Auto detect, else NTSC"), "resumen: region");
-    CHECK(has(19, "Pocket LCD") && has(19, "ON"), "resumen: LCD");
-    CHECK(has(20, "OFF"), "resumen: OSD");
-    CHECK(has(22, "B5 08 00 00"), "resumen: bytes");
+    CHECK(has(10, "YPbPr component"), "resumen: video");
+    CHECK(has(11, "ON"), "resumen: SOG");
+    CHECK(has(12, "Nintendo 64, up to 4"), "resumen: SNAC");
+    CHECK(has(14, "Ports 1,2 to P1,P2"), "resumen: jugadores");
+    CHECK(has(15, "Auto detect, else NTSC"), "resumen: region");
+    CHECK(has(16, "Pocket LCD") && has(16, "ON"), "resumen: LCD");
+    CHECK(has(17, "OFF"), "resumen: OSD");
+    CHECK(has(18, "B5 08 00 00"), "resumen: bytes");
+    CHECK(has(19, "JTCORES") && has(20, "YPbPr component") && has(21, "None - Pocket/Dock pads") &&
+          has(22, "A0 80 00 00"), "resumen: jtcores");
     CHECK(!has(24, "NOT SAVED"), "resumen: cambios pendientes sin haberlos");
     capture("00b_resumen");
     press(KX); CHECK(!t->d_info && t->d_page == 0 && t->d_cur == 0 && t->d_composed == word,
@@ -212,7 +216,7 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 5; i++) press(DOWN);
     press(KA); CHECK(t->d_notice == 4, "aviso SOG al marcar scandoubler");
     press(KA);
-    press(SEL); CHECK(t->d_info && has(11, "YPbPr component") && has(24, "NOT SAVED"),
+    press(SEL); CHECK(t->d_info && has(10, "YPbPr component") && has(24, "NOT SAVED"),
                       "resumen con cambios pendientes");
     press(START); CHECK(!t->d_info && t->d_msg == 3, "START en el resumen no graba (msg %d)", t->d_msg);
     for (int i = 0; i < 3; i++) press(UP);
@@ -303,14 +307,15 @@ int main(int argc, char** argv) {
     press(KY); capture("20_pal576_rejilla_sin_rotulo"); press(KY);
     press(KX); press(KA); measure("CORE 240p", 0, 382, 524, false, 0, 240);
     press(KB); CHECK(!t->d_pat, "salir de cartas");
-    press(RIGHT); CHECK(t->d_page == 0 && !t->vt_on && t->d_tmode == 0, "salida restaurada");
+    press(RIGHT); CHECK(t->d_page == 7 && !t->vt_on && t->d_tmode == 0, "salida restaurada");
+    press(RIGHT); CHECK(t->d_page == 0, "de JT se pasa a VIDEO");
 
     // PADS con SNAC PS/2 + DB15: teclado y raton
     t->rst = 1; t->loaded = 0; t->keys = 0;
     t->file_word = 0x0Eu | (1u << 5) | (0u << 6);
     run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
     press(KA);                                    // salta la bienvenida
-    CHECK(t->d_info && has(13, "PS/2 kbd+mouse, DB15"), "resumen PS/2");
+    CHECK(t->d_info && has(12, "PS/2 kbd+mouse, DB15"), "resumen PS/2");
     press(KA);                                    // y cierra el resumen
     for (int i = 0; i < 5; i++) press(R1);
     CHECK(t->d_page == 5, "pagina PADS (PS/2)");
@@ -335,12 +340,13 @@ int main(int argc, char** argv) {
     {
         auto start = [](int on_disk, uint32_t w) {
             t->rst = 1; t->loaded = 0; t->keys = 0; t->on_disk = on_disk; t->file_word = w;
+            t->on_disk2 = 0; t->file_word2 = 0;
             run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
             press(KA);                                // salta la bienvenida
         };
         start(0, 0);
         CHECK(t->d_info && !t->d_disk_ok, "resumen sin fichero");
-        CHECK(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the file"),
+        CHECK(has(4, "analogizer.bin NOT FOUND") && has(17, "Press START to create the files"),
               "texto sin fichero");
         CHECK(!has(24, "NOT SAVED"), "sin fichero no hay 'cambios'");
         capture("23_resumen_sin_fichero");
@@ -350,27 +356,147 @@ int main(int argc, char** argv) {
                           "tras grabar, el resumen ya lee el fichero");
         start(1, 0);                                  // cuatro ceros
         CHECK(has(9, "DISABLED"), "resumen desactivado");
-        CHECK(!has(11, "RGBS") && !has(13, "None") && has(22, "00 00 00 00"), "campos sin valor");
+        CHECK(!has(10, "RGBS") && !has(12, "None") && has(18, "00 00 00 00"), "campos sin valor");
         capture("24_resumen_desactivado");
         // SNAC 0x07, video 12, region 7, asignacion 9: fuera de las listas
         start(1, 0x07u | (1u << 5) | (9u << 6) | (12u << 10) | (7u << 16));
-        CHECK(has(11, "UNKNOWN (0x0C)"), "video desconocido");
-        CHECK(has(13, "UNKNOWN (0x07)"), "SNAC desconocido");
-        CHECK(has(16, "UNKNOWN (0x09)"), "asignacion desconocida");
-        CHECK(has(17, "UNKNOWN (0x07)"), "region desconocida");
+        CHECK(has(10, "UNKNOWN (0x0C)"), "video desconocido");
+        CHECK(has(12, "UNKNOWN (0x07)"), "SNAC desconocido");
+        CHECK(has(14, "UNKNOWN (0x09)"), "asignacion desconocida");
+        CHECK(has(15, "UNKNOWN (0x07)"), "region desconocida");
         capture("25_resumen_desconocido");
         // sin mando SNAC no hay jugadores que mostrar; PlayStation pide B
         start(1, (1u << 5) | (4u << 10) | (4u << 16) | (1u << 14) | (1u << 15));
-        CHECK(has(11, "Y/C PAL") && has(13, "None - Pocket/Dock pads") && has(17, "Force PAL"),
+        CHECK(has(10, "Y/C PAL") && has(12, "None - Pocket/Dock pads") && has(15, "Force PAL"),
               "resumen sin SNAC");
-        CHECK(!has(16, "Port"), "jugadores sin SNAC");
-        CHECK(has(19, "OFF") && has(20, "ON"), "LCD y OSD al reves");
+        CHECK(!has(14, "Port"), "jugadores sin SNAC");
+        CHECK(has(16, "OFF") && has(17, "ON"), "LCD y OSD al reves");
         capture("26_resumen_ycpal");
         start(1, 0x13u | (1u << 5) | (5u << 6));
-        CHECK(has(13, "PlayStation analog") && has(14, "B") && has(16, "Ports 1-4 to P1-P4"),
+        CHECK(has(12, "PlayStation analog") && has(13, "B") && has(14, "Ports 1-4 to P1-P4"),
               "resumen PSX");
         capture("27_resumen_psx");
         t->on_disk = 1;
+    }
+
+    // jtcores: crtcfg.bin.  Los valores de referencia son los que escriben las
+    // herramientas de los jtcores (jtcrtcfg.py / pocket-plugin de pupdate)
+    printf("jtcores (crtcfg.bin):\n");
+    {
+        auto start = [](uint32_t w, int has_jt, uint32_t jt) {
+            t->rst = 1; t->loaded = 0; t->keys = 0; t->on_disk = 1; t->file_word = w;
+            t->on_disk2 = has_jt; t->file_word2 = jt;
+            run(50); t->rst = 0; mon_frames = 0; mon_lines = 0;   // el cuadro cortado no cuenta
+            run(50); t->loaded = 1; run(3000);
+            press(KA);                                // salta la bienvenida
+        };
+        auto word = [](uint32_t video, uint32_t snac) { return (video << 10) | (1u << 5) | snac; };
+
+        // "igual que" para todos los modos de video y todos los mandos
+        static const uint32_t v_ref[10] = { 0x82000000u, 0xC0800000u, 0xA0800000u, 0x90000000u, 0x98000000u,
+                                            0x80100000u, 0x80300000u, 0x80500000u, 0x80700000u, 0x80100000u };
+        for (uint32_t v = 0; v < 10; v++) {
+            start(word(v, 0), 0, 0);
+            CHECK(t->d_jt == v_ref[v], "video %u: %08x", v, t->d_jt);
+        }
+        static const uint32_t s_in[17]  = { 0,1,2,3,4,5,6,9,0xB,0xC,0xD,0xE,0xF,0x11,0x13,0x14,0x15 };
+        static const uint32_t s_out[17] = { 0,1,2,3,4,5,6,9,0xB,0,  0,  0,  0,  0x10,0x10,0,   0    };
+        for (int i = 0; i < 17; i++) {
+            start(word(0, s_in[i]), 0, 0);
+            CHECK(t->d_jt == (0x82000000u | (s_out[i] << 12)), "SNAC %02x: %08x", s_in[i], t->d_jt);
+        }
+        start(0, 0, 0);                               // Analogizer desactivado
+        CHECK(t->d_jt == 0, "desactivado: %08x", t->d_jt);
+
+        // YPbPr + PlayStation sin crtcfg.bin
+        const uint32_t w = word(2, 0x11);
+        start(w, 0, 0);
+        CHECK(t->d_info && has(20, "Not found: START will create it") && !has(22, "File bytes"),
+              "resumen sin crtcfg.bin");
+        CHECK(!has(24, "NOT SAVED"), "sin crtcfg.bin no hay 'cambios'");
+        press(KA);
+        CHECK(has(28, "NO crtcfg.bin: START"), "estado sin crtcfg.bin");
+        press(L1);
+        CHECK(t->d_page == 7 && t->d_cur == 0 && has(7, "JTCORES  crtcfg.bin"), "pestana JT %d", t->d_page);
+        CHECK(t->d_jt == 0xA0810000u && t->d_jt_vsel == 0 && t->d_jt_ssel == 0, "auto %08x", t->d_jt);
+        CHECK(has(21, "YPbPr component") && has(21, "ON") && has(22, "PlayStation digital"),
+              "lo que se grabara");
+        CHECK(!has(23, "jtcores") && !has(24, "jtcores"), "sin notas");
+        CHECK(has(28, "A0810000"), "bytes de crtcfg.bin en la linea de estado");
+        capture("28_jt_auto");
+        press(START); run(5000);
+        CHECK(t->save_word == w && t->save_word2 == 0xA0810000u && t->d_msg == 5,
+              "grabados los dos: %08x %08x msg %d", t->save_word, t->save_word2, t->d_msg);
+        press(DOWN); press(KA);                       // columna VIDEO: RGBS
+        CHECK(t->d_jt_vsel == 1 && t->d_jt == 0x82010000u, "RGBS a mano %08x", t->d_jt);
+        CHECK(has(28, "NOT SAVED: PRESS START"), "cambio sin grabar");
+        CHECK(has(24, "FOR jtcores: MOVE THE SOG SWITCH"), "aviso SOG");
+        for (int i = 0; i < 14; i++) press(DOWN);
+        CHECK(t->d_cur == 15, "cursor %d", t->d_cur);
+        press(KA);                                    // columna SNAC: SNES
+        CHECK(t->d_jt_ssel == 4 && t->d_jt == 0x82003000u, "RGBS + SNES = 82 00 30 00 (%08x)", t->d_jt);
+        CHECK(has(22, "SNES") && has(23, "OTHER SNAC PAD: SWAP IT"), "nota de cambio de mando");
+        CHECK(has(24, "FOR jtcores: MOVE SOG AND A/B"), "aviso de los dos interruptores");
+        CHECK(t->d_composed == w, "analogizer.bin no cambia: %08x", t->d_composed);
+        capture("29_jt_manual");
+        press(SEL); CHECK(t->d_info && has(20, "YPbPr") && has(24, "NOT SAVED"), "resumen: lo de la tarjeta");
+        press(KA);
+        press(START); run(5000);
+        CHECK(t->save_word2 == 0x82003000u && t->d_msg == 5, "grabado %08x", t->save_word2);
+        // el cursor recorre las dos columnas en circulo
+        for (int i = 0; i < 15; i++) press(UP);
+        CHECK(t->d_cur == 0, "cursor %d", t->d_cur);
+        press(UP); CHECK(t->d_cur == 21, "da la vuelta (%d)", t->d_cur);
+        press(KA); CHECK(t->d_jt_ssel == 10 && t->d_jt == 0x82010000u, "PlayStation %08x", t->d_jt);
+
+        // al volver a arrancar se respeta lo que diga crtcfg.bin
+        start(w, 1, 0x82003000u);
+        CHECK(t->d_jt_vsel == 1 && t->d_jt_ssel == 4 && t->d_jt == 0x82003000u, "leido %d %d %08x",
+              t->d_jt_vsel, t->d_jt_ssel, t->d_jt);
+        CHECK(has(20, "RGBS") && has(21, "SNES") && has(22, "82 00 30 00"), "resumen: crtcfg.bin");
+        CHECK(!has(24, "NOT SAVED"), "nada pendiente");
+        capture("30_resumen_jt");
+        press(KA); CHECK(has(28, "FILE LOADED"), "estado con los dos ficheros");
+        // lo que coincide con analogizer.bin queda en "igual que"
+        start(w, 1, 0xA0810000u);
+        CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 0, "auto al leer %d %d", t->d_jt_vsel, t->d_jt_ssel);
+        start(w, 1, 0x00000000u);                     // jtcores sin salida analogica
+        CHECK(t->d_jt_vsel == 10 && t->d_jt_ssel == 1 && t->d_jt == 0, "video off y None: %d %d",
+              t->d_jt_vsel, t->d_jt_ssel);
+        CHECK(has(20, "Video off") && has(21, "None"), "resumen: video off");
+        start(w, 1, 0x80003000u);                     // valor que no escribe ninguna herramienta
+        CHECK(has(20, "UNKNOWN (0x80)") && has(21, "SNES"), "resumen: video desconocido");
+        CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 4, "desconocido => igual que VIDEO");
+        press(KA); CHECK(has(28, "NOT SAVED"), "y queda pendiente de grabar");
+
+        // notas
+        start(word(9, 0x15), 0, 0); press(KA); press(L1);
+        CHECK(has(21, "Scandoubler 0%") && has(23, "SNAC TYPE NOT IN jtcores"), "N64 + HQ2x");
+        for (int i = 0; i < 14; i++) press(DOWN);     // SNAC: NES a mano
+        press(KA); CHECK(has(23, "UNPLUG THE N64 PADS FOR jtcores"), "N64 con otro mando");
+        start(word(9, 0), 0, 0); press(KA); press(L1);
+        CHECK(has(23, "NO HQ2x IN jtcores"), "HQ2x");
+        start(word(0, 0x0C), 0, 0); press(KA); press(L1);
+        CHECK(has(23, "SNAC TYPE NOT IN jtcores") && t->d_jt == 0x82000000u, "PS/2 => None");
+        for (int i = 0; i < 14; i++) press(DOWN);
+        press(KA); CHECK(has(23, "UNPLUG PS/2 KBD/MOUSE FOR jtcores") && t->d_jt == 0x82002000u,
+                         "PS/2 con NES a mano %08x", t->d_jt);
+        capture("31_jt_ps2");
+        start(0, 0, 0); press(KA); press(L1);
+        CHECK(has(23, "ANALOGIZER OFF") && has(21, "Video off"), "desactivado");
+
+        // error al grabar el segundo fichero: el primero queda grabado
+        start(word(0, 3), 0, 0); press(KA);
+        t->res_stage = 1; t->res_code = 4; t->res_file = 1;
+        press(START); run(5000);
+        CHECK(has(28, "ERROR 4 ON crtcfg.bin"), "error en crtcfg.bin");
+        press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(20, "Not found"),
+                          "analogizer.bin si quedo");
+        press(KA);
+        t->res_stage = 0; t->res_code = 0; t->res_file = 0;
+        press(START); run(5000);
+        CHECK(has(28, "SAVED OK"), "al repetir, bien");
+        t->on_disk2 = 0; t->file_word2 = 0;
     }
 
     // salida a TV en 60/50 Hz (menu de la Pocket, 0x20000000)

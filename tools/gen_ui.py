@@ -291,6 +291,9 @@ def build_tab_icons():
     for x in (3.5, 7, 10.5):
         c.rect(x, 4.5, x + 2, 11)
     add("T_CRT", c.tiles())
+    # JT (jtcores): palanca de recreativa
+    c = Canvas(2, 2); c.disc(8, 4, 3.6); c.rect(7, 6, 9, 12); c.rrect(1, 11, 15, 15.5, 2)
+    c.disc(3.8, 13.2, 1.1, fill=0); add("T_JT", c.tiles())
 
 
 def build_logo_title():
@@ -360,11 +363,11 @@ class Screen:
 
 # pestana: etiqueta, columna de la etiqueta, icono, columna del icono
 TABS = [("VIDEO", 2, "T_VIDEO", 3), ("SNAC", 8, "T_SNAC", 9), ("MAP", 13, "T_MAP", 13),
-        ("REGION", 17, "T_REGION", 19), ("SETUP", 24, "T_SETUP", 25),
-        ("PADS", 30, "T_PADS", 31), ("CRT", 35, "T_CRT", 35)]
+        ("REG", 17, "T_REGION", 17), ("SETUP", 21, "T_SETUP", 22),
+        ("PADS", 27, "T_PADS", 28), ("CRT", 32, "T_CRT", 32), ("JT", 36, "T_JT", 36)]
 
 TITLES = ["VIDEO OUTPUT", "SNAC CONTROLLER", "SNAC TO POCKET PLAYERS", "REGION",
-          "GENERAL SETTINGS", "PAD TEST", "CRT TEST"]
+          "GENERAL SETTINGS", "PAD TEST", "CRT TEST", "JTCORES  crtcfg.bin"]
 
 VIDEO_MODES = [
     "RGBS", "RGsB  sync on green", "YPbPr component",
@@ -398,8 +401,9 @@ ITEM_ROWS = [
     [9, 12, 15],
     [],
     list(range(8, 18)),
+    [],                     # JT: dos columnas, las resuelve ui_view.sv
 ]
-BAR = [(2, 27), (2, 32), (2, 23), (2, 37), (2, 37), (2, 37), (2, 27)]
+BAR = [(2, 27), (2, 32), (2, 23), (2, 37), (2, 37), (2, 37), (2, 27), (2, 19)]
 SOG_COL = 28                                  # etiqueta "SOG ON/OFF": 9 columnas
 AB_COL = 34                                   # etiqueta A/B de la lista SNAC
 SLOT_COLS = (25, 28, 31, 34)                  # casillas P1..P4 de la asignacion
@@ -510,7 +514,7 @@ def build_pages():
 
     # ---- GENERAL
     s = pages[4]
-    for row, label, sub in ((9, "Enable Analogizer", "Off: the file is all zeroes"),
+    for row, label, sub in ((9, "Enable Analogizer", "Off: both files are all zeroes"),
                             (12, "Keep the Pocket screen on", "Off: LCD blank while in use"),
                             (15, "Core OSD on Analogizer output", "When the core supports it")):
         s.text(row, 7, label)
@@ -547,6 +551,36 @@ def build_pages():
     return pages
 
 
+# ----------------------------------------------------------- pestana jtcores
+# dos columnas de 11 opciones; la primera de cada una es "igual que"
+JT_VIDEO = ["Same as VIDEO", "RGBS", "RGsB", "YPbPr", "Y/C NTSC", "Y/C PAL",
+            "Scandbl. 0%", "Scandbl. 25%", "Scandbl. 50%", "Scandbl. 75%", "Video off"]
+JT_SNAC = ["Same as SNAC", "None", "DB15", "NES", "SNES", "PCE 2 buttons",
+           "PCE 6 buttons", "PCE Multitap", "DB15 Fast", "SNES swap", "PlayStation"]
+JT_ROW0 = 9                  # fila de la primera opcion
+JT_RV, JT_RS = 21, 22        # lo que se grabara: video y SNAC
+JT_N1, JT_N2 = 23, 24        # notas
+JT_COL = 9                   # columna de los nombres de lo que se grabara
+
+
+def build_jt_page():
+    s = Screen()
+    header(s, 7)
+    s.text(8, 5, "VIDEO", "CYAN")
+    s.text(8, 24, "SNAC", "CYAN")
+    for col, names in ((5, JT_VIDEO), (24, JT_SNAC)):
+        assert len(names) == 11 and max(map(len, names)) <= 14
+        for n, label in enumerate(names):
+            s.text(JT_ROW0 + n, col, label)
+    s.text(20, 3, "WRITTEN FOR THE JTCORES:", "AMB")
+    s.text(JT_RV, 3, "Video", "CYAN")
+    s.text(JT_RS, 3, "SNAC", "CYAN")
+    s.text(26, 2, "jtcores: 1st pad to press is player 1", "GREY")
+    help_keys(s, [(["KEY_L", "KEY_R"], "tabs"), (["BTN_A"], "mark"), (["KEY_START"], "save"),
+                  (["KEY_SEL"], "file")])
+    return s
+
+
 # celdas de cada tarjeta de mando: (fila, columna, (grafico, trozo))
 # el orden de los grupos coincide con los bits de cont_key
 PAD_BUTTONS = [
@@ -572,6 +606,8 @@ MESSAGES = [  # texto, estilo, icono
     ("ERROR ? WRITING FILE", "red", "I_ERR"),
     ("NO REPLY FROM POCKET", "red", "I_ERR"),
     ("SNAC ON: CHECK ADAPTER", "amber", "I_WARN"),
+    ("NO crtcfg.bin: START", "amber", "I_WARN"),
+    ("ERROR ? ON crtcfg.bin", "red", "I_ERR"),
 ]
 
 
@@ -640,10 +676,13 @@ def build_notices():
 
 # ------------------------------------------------- resumen de analogizer.bin
 # fila de cada campo; los valores (col INFO_COL) los pone ui_view.sv
-INFO_ROWS = [("EN", 9, "Analogizer"), ("VIDEO", 11, "Video"), ("SOG", 12, "SOG switch"),
-             ("SNAC", 13, "SNAC"), ("AB", 14, "A/B switch"), ("PLAYERS", 16, "Players"),
-             ("REGION", 17, "Region"), ("LCD", 19, "Pocket LCD"), ("OSD", 20, "Core OSD"),
-             ("BYTES", 22, "File bytes")]
+INFO_ROWS = [("EN", 9, "Analogizer"), ("VIDEO", 10, "Video"), ("SOG", 11, "SOG switch"),
+             ("SNAC", 12, "SNAC"), ("AB", 13, "A/B switch"), ("PLAYERS", 14, "Players"),
+             ("REGION", 15, "Region"), ("LCD", 16, "Pocket LCD"), ("OSD", 17, "Core OSD"),
+             ("BYTES", 18, "File bytes"),
+             # crtcfg.bin (jtcores)
+             ("JVIDEO", 20, "Video"), ("JSNAC", 21, "SNAC"), ("JBYTES", 22, "File bytes")]
+INFO_JHDR = 19                             # rotulo de la parte de los jtcores
 INFO_COL = 14
 INFO_DIRTY_ROW = 24                        # aviso de cambios sin grabar
 
@@ -670,13 +709,14 @@ def build_info_pages():
     found = info_screen("YOUR analogizer.bin", "SAVED ON THE SD CARD")
     for _, row, label in INFO_ROWS:
         found.text(row, 3, label, "CYAN")
+    found.text(INFO_JHDR, 3, "JTCORES jtpatreon/common/crtcfg.bin", "AMB")
     none = info_screen("analogizer.bin NOT FOUND", "NOTHING SAVED YET")
     none.block(9, 4, "BIG_WARN", "AMB")
     none.text(9, 8, "There are no saved settings")
     none.text(10, 8, "on this SD card yet.")
     for row, step, text in ((13, "1", "Press A to open the menu"),
                             (15, "2", "Choose your settings"),
-                            (17, "3", "Press START to create the file")):
+                            (17, "3", "Press START to create the files")):
         none.glyph(row, 4, f"BTN_{step}", "AMB")
         none.text(row, 6, text)
     none.text(20, 4, "Nothing is written until you", "GREY")
@@ -755,6 +795,9 @@ def write_package():
     lines.append(f"    localparam [17:0] PAPER666 = 18'h{r << 12 | gr << 6 | b:05X};")
     for name, row, _ in INFO_ROWS:
         lines.append(f"    localparam [4:0] INFO_{name} = 5'd{row};")
+    for name, val in (("ROW0", JT_ROW0), ("RV", JT_RV), ("RS", JT_RS), ("N1", JT_N1), ("N2", JT_N2)):
+        lines.append(f"    localparam [4:0] JTP_{name} = 5'd{val};")
+    lines.append(f"    localparam [5:0] JTP_COL = 6'd{JT_COL};")
     lines.append(f"    localparam [4:0] INFO_DIRTY = 5'd{INFO_DIRTY_ROW};")
     lines.append(f"    localparam [5:0] INFO_COL = 6'd{INFO_COL};")
     lines.append(f"    localparam [5:0] SOG_COL = 6'd{SOG_COL};")
@@ -792,7 +835,8 @@ def write_package():
     lines.append("    function automatic [4:0] last_item(input [2:0] page);")
     lines.append("        case (page)")
     for pg, rows in enumerate(ITEM_ROWS):
-        lines.append(f"            3'd{pg}: last_item = 5'd{max(len(rows) - 1, 0)};")
+        n = len(JT_VIDEO) + len(JT_SNAC) if pg == 7 else len(rows)
+        lines.append(f"            3'd{pg}: last_item = 5'd{max(n - 1, 0)};")
     lines.append("            default: last_item = 5'd0;")
     lines.append("        endcase")
     lines.append("    endfunction")
@@ -820,7 +864,7 @@ def write_package():
 def main():
     build_charset()
     pages = (build_pages() + [build_messages()] + build_notices() + [build_gun_page()]
-             + build_info_pages())
+             + build_info_pages() + [build_jt_page()])
     write_charrom()
     write_palette()
     write_pages(pages)

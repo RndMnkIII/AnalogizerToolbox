@@ -5,9 +5,16 @@ module tb_ui (
     input  wire [15:0] keys,
     input  wire        loaded, on_disk,
     input  wire [31:0] file_word,
+    input  wire        on_disk2,          // crtcfg.bin
+    input  wire [31:0] file_word2,
     output wire        save_tgl,
-    output wire [31:0] save_word,
+    output wire [31:0] save_word, save_word2,
     input  wire        done_tgl,
+    input  wire [1:0]  res_stage,
+    input  wire [2:0]  res_code,
+    input  wire        res_file,
+    output wire [31:0] d_jt,
+    output wire [3:0]  d_jt_vsel, d_jt_ssel,
     input  wire [63:0] port_btn,
     input  wire [3:0]  port_present,
     input  wire [63:0] pk_btn,
@@ -55,7 +62,8 @@ module tb_ui (
     ui_top #(.VT_SECOND(24'd600_000)) u_ui (
         .clk_vid(clk), .rst(rst), .keys(keys), .loaded(loaded), .on_disk(on_disk),
         .file_word(file_word), .save_tgl(save_tgl), .save_word(save_word),
-        .done_tgl(done_tgl), .res_stage(2'd0), .res_code(3'd0),
+        .on_disk2(on_disk2), .file_word2(file_word2), .save_word2(save_word2),
+        .done_tgl(done_tgl), .res_stage(res_stage), .res_code(res_code), .res_file(res_file),
         .port_btn(port_btn), .port_present(port_present), .pk_btn(pk_btn),
         .pk_type(pk_type), .sticks(sticks), .kbd_code(kbd_code), .mouse(mouse),
         .pad_on(pad_on), .snac_sel(snac_sel), .assign_out(assign_out),
@@ -78,4 +86,7 @@ module tb_ui (
     assign d_counting = u_ui.u_menu.counting;
     assign d_pat      = u_ui.u_menu.pat_on;
     assign d_splash   = u_ui.splash;
+    assign d_jt       = u_ui.u_menu.jt_composed;
+    assign d_jt_vsel  = u_ui.u_menu.jt_vsel;
+    assign d_jt_ssel  = u_ui.u_menu.jt_ssel;
 endmodule

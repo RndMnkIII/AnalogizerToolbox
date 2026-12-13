@@ -41,8 +41,9 @@ module tb_gun;
 
     ui_top #(.SPLASH_FRAMES(8'd0)) u_ui (
         .clk_vid(clk_vid), .rst(rst), .keys(keys),
-        .loaded(1'b1), .on_disk(1'b1), .file_word(file_word),
-        .save_tgl(), .save_word(), .done_tgl(1'b0), .res_stage(2'd0), .res_code(3'd0),
+        .loaded(1'b1), .on_disk(1'b1), .file_word(file_word), .on_disk2(1'b0), .file_word2(32'd0),
+        .save_tgl(), .save_word(), .save_word2(), .done_tgl(1'b0), .res_stage(2'd0), .res_code(3'd0),
+        .res_file(1'b0),
         .port_btn(64'd0), .port_present(4'd0), .pk_btn(64'd0), .pk_type(16'h0001),
         .sticks(64'd0), .kbd_code(8'd0), .mouse(32'd0),
         .pad_on(), .snac_sel(), .assign_out(), .vt_on(), .vt_video(),
@@ -184,7 +185,7 @@ module tb_gun;
         press(4);                                // cierra el resumen de arranque
 
         $display("== Entrada desde PADS");
-        press(2); press(2);                      // izquierda dos veces: CRT, PADS
+        press(2); press(2); press(2);            // izquierda tres veces: JT, CRT, PADS
         check(u_ui.page == 3'd5, "no esta en PADS");
         frames(1);
         check(cells(26, 2, 34) == "A: PAD TEST    Y: G-CON45 GUN TEST", {"pista de PADS: ", cells(26, 2, 34)});
@@ -400,7 +401,7 @@ module tb_gun;
         rst = 1; file_word = 32'h0000_1431;      // video 5 (31 kHz)
         repeat (20) @(posedge clk_vid); rst = 0; frames(2);
         press(4);                                // cierra el resumen de arranque
-        press(2); press(2); press(7);
+        press(2); press(2); press(2); press(7);  // JT, CRT, PADS; Y
         check(u_ui.notice == 3'd5, "aviso con 31 kHz");
         frames(1);
         check(cells(19, 4, 13) == "31 kHz OUTPUT", {"texto 31 kHz: ", cells(19, 4, 20)});
