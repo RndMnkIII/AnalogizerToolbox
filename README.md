@@ -12,8 +12,6 @@ Set up Analogizer from the Pocket itself, with no external tools, and test your
 controllers and video output. It handles two configuration files, each with its
 own settings. No CPU: everything is SystemVerilog.
 
-<p align="center"><img src="docs/img/start_screen.png" width="480" alt="Start screen of the core"></p>
-
 | File | Read by |
 |---|---|
 | `/Assets/analogizer/common/analogizer.bin` | Analogizer-compatible cores |

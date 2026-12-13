@@ -12,8 +12,6 @@ Configura Analogizer desde la propia Pocket, sin utilidades externas, y permite
 probar los mandos y la salida de vídeo. Maneja dos archivos de configuración,
 cada uno con sus propios ajustes. Sin CPU: todo es SystemVerilog.
 
-<p align="center"><img src="docs/img/start_screen.png" width="480" alt="Pantalla inicial del core"></p>
-
 | Archivo | Quién lo lee |
 |---|---|
 | `/Assets/analogizer/common/analogizer.bin` | los cores compatibles con Analogizer |
