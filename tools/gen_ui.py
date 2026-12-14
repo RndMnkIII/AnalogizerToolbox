@@ -649,16 +649,14 @@ def build_notices():
         (14, "1", "Unplug the controller"),
         (16, "", "from the SNAC port."),
         (18, "2", "Then press A to stop SNAC")], [("A", "stop"), ("B", "stay")])
-    n_sog = notice("CHECK THE SOG SWITCH", [
-        (14, "", "This video mode needs the"),
-        (15, "", "SOG switch of the adapter:"),
-        (19, "", "ON only for RGsB and YPbPr")], [("A", "OK")])
+    # los detalles (modo, SOG, frecuencia) y los botones los escribe ui_view.sv
+    n_video = notice("VIDEO MODE CHANGE", [], [("A", "apply"), ("B", "cancel")])
     n_gun = notice("G-CON45 LIGHT GUN TEST", [
         (13, "1", "Set the A/B switch to B"),
         (15, "2", "Sync cable: link port to gun"),
         (17, "3", "Plug the gun into SNAC"),
         (19, "", "Needs a CRT at 15 kHz")], [("A", "start"), ("B", "cancel")])
-    return [n_snac, n_pad, n_stop, n_sog, n_gun]
+    return [n_snac, n_pad, n_stop, n_video, n_gun]
 
 
 # ------------------------------------------------- resumen de analogizer.bin

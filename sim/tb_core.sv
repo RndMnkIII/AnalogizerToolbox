@@ -729,7 +729,8 @@ module tb_core;
         check(has(19, "CORE 240p"), "temporizacion de partida");
         check(has(22, "OUTPUT AS WHEN THE CORE STARTED"), "sin prueba");
         press_n(K_DOWN, 2); press(K_A); #600_000;           // YPbPr: cambia el SOG
-        check(has(22, "SET THE SOG SWITCH ON"), "pide el SOG antes");
+        check(`NOTICE == 4 && has(11, "VIDEO MODE CHANGE") && has(14, "Set the SOG switch to") &&
+              has(14, "ON") && has(16, "stays at 15 kHz"), "pide el SOG antes");
         check(dut.analogizer.analogizer_config[13:10] === 4'd0, "aun sin cambiar");
         press(K_A); #600_000;
         check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1, "modo en caliente");
@@ -737,12 +738,16 @@ module tb_core;
         press(K_A); #600_000;
         check(!dut.u_ui.u_menu.counting, "confirmado");
         press_n(K_DOWN, 3); press(K_A); #600_000;           // SC 0 %: 31 kHz y SOG OFF
-        check(has(22, "SET SOG OFF. 31 kHz OK? A AGAIN"), "pide confirmacion");
+        check(`NOTICE == 4 && has(14, "OFF") && has(16, "changes to 31 kHz") && has(18, "can damage"),
+              "pide confirmacion");
         check(dut.analogizer.analogizer_config[13:10] === 4'd2, "aun sin 31 kHz");
         press(K_A); #600_000;
-        check(dut.analogizer.analogizer_config[13:10] === 4'd5, "31 kHz tras la segunda A");
+        check(dut.analogizer.analogizer_config[13:10] === 4'd5, "31 kHz tras aceptar");
         #260_000_000;                                       // 10 "segundos" de 20 ms
         check(dut.analogizer.analogizer_config[13:10] === 4'd2, "se deshace solo");
+        check(`NOTICE == 4 && has(14, "ON") && has(16, "changes to 15 kHz"), "y avisa de volver");
+        press(K_A); #600_000;
+        check(`NOTICE == 0, "aviso cerrado");
 
         // temporizaciones: X = NTSC 240p, 480i, PAL 288p, 576i
         press(K_X); press(K_A); #40_000_000;
@@ -891,13 +896,16 @@ module tb_core;
         check(has(28, "NO crtcfg.bin: START") && has(28, "82000000"), "estado y bytes sin crtcfg.bin");
         n_open = 0; n_write = 0; save_and_serve;
         check(n_open == 1 && n_write == 1 && jt_be(0) === 32'h8200_0000, "START en JT crea solo crtcfg.bin");
-        press_n(K_DOWN, 2); press(K_A);                  // video: YPbPr
+        press_n(K_DOWN, 2); press(K_A); #600_000;        // video: YPbPr
+        check(`NOTICE == 4 && has(11, "VIDEO MODE CHANGE") && has(14, "Set the SOG switch to"),
+              "JT: avisa del SOG");
+        press(K_A);
         press_n(K_DOWN, 17); press(K_A); #600_000;       // SNAC: PlayStation
         save_and_serve;
         check(jt_be(0) === 32'hA081_0000, "crtcfg.bin = a0 81 00 00");
         check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 0), "analogizer.bin igual");
         check(has(28, "SAVED OK - YOU CAN QUIT"), "guardado");
-        press(K_DOWN); press(K_A);                       // video: RGBS
+        press(K_DOWN); press(K_A); accept_notice;        // video: RGBS
         press_n(K_DOWN, 13); press(K_A); #600_000;       // SNAC: SNES
         check(has(22, "OFF") && cell_char(22, 30) === 8'hA1, "interruptores: SOG off, A/B en A");
         capture("04_jtcores");
@@ -912,7 +920,7 @@ module tb_core;
         check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1,
               "este core sigue con analogizer.bin");
         press_n(K_R1, 3); press(K_DOWN); press(K_A);     // REG: cambia analogizer.bin
-        press_n(K_L1, 4); press(K_DOWN); press(K_A);     // JT: RGsB
+        press_n(K_L1, 4); press(K_DOWN); press(K_A); accept_notice;   // JT: RGsB
         n_open = 0; n_write = 0; save_and_serve;
         check(n_open == 2 && n_write == 2, "cambiados los dos: dos open y dos write");
         check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 1) && jt_be(0) === 32'hC080_3000,

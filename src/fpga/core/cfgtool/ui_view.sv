@@ -51,13 +51,13 @@ module ui_view
     input  wire        pat_on,
     input  wire        counting,
     input  wire [3:0]  sec_left,
-    input  wire [3:0]  armed,
-    input  wire        arm_sog,
-    input  wire        arm_31k,
     input  wire        out_on,
     input  wire [3:0]  out_video,
     input  wire [2:0]  notice,
-    input  wire        sog_note,
+    input  wire [3:0]  vp_mode,       // aviso de cambio de modo de video
+    input  wire        vp_sog,
+    input  wire        vp_freq,
+    input  wire        vp_ask,
     input  wire        gun_on,
     input  wire        gun_31k,       // el modo marcado no vale para la GunCon
 
@@ -89,7 +89,7 @@ module ui_view
                      PG_VTEST = 3'd6, PG_JT = 3'd7;
     localparam [4:0] ROM_MSG = 5'd7;
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
-                     NT_SOG = 3'd4, NT_GUN = 3'd5;
+                     NT_VIDEO = 3'd4, NT_GUN = 3'd5;
     localparam [4:0] ROM_GUN = 5'd13, ROM_INFO = 5'd14, ROM_NOFILE = 5'd15,
                      ROM_JT = 5'd16;
     localparam [3:0] NONE = 4'hF;
@@ -170,10 +170,6 @@ module ui_view
     endfunction
 
     // textos variables: 38 caracteres, el indice 0 es el de la izquierda
-    localparam [8*38-1:0] T_ARM31  = "31 kHz! PRESS A AGAIN IF SUPPORTED    ";
-    localparam [8*38-1:0] T_ARMON  = "SET THE SOG SWITCH ON, THEN A AGAIN   ";
-    localparam [8*38-1:0] T_ARMOFF = "SET THE SOG SWITCH OFF, THEN A AGAIN  ";
-    localparam [8*38-1:0] T_ARMB   = "SET SOG OFF. 31 kHz OK? A AGAIN       ";
     localparam [8*38-1:0] T_COUNT  = "A: KEEP IT - REVERTS IN    s          ";
     localparam [8*38-1:0] T_KEPT   = "KEPT WHILE YOU STAY IN THIS TAB       ";
     localparam [8*38-1:0] T_BOOT   = "OUTPUT AS WHEN THE CORE STARTED       ";
@@ -187,6 +183,14 @@ module ui_view
     localparam [8*38-1:0] T_TESTSN = "A: TEST (UNPLUG SNAC PADS FIRST)      ";
     localparam [8*38-1:0] T_TESTGC = "A: PAD TEST    Y: G-CON45 GUN TEST    ";
     localparam [8*38-1:0] T_GUN31K = "31 kHz OUTPUT: PICK A 15 kHz MODE     ";
+    localparam [8*38-1:0] T_VPSET  = "Set the SOG switch to                 ";
+    localparam [8*38-1:0] T_VPKEEP = "SOG switch stays                      ";
+    localparam [8*38-1:0] T_VPTO31 = "Scan rate changes to 31 kHz           ";
+    localparam [8*38-1:0] T_VPTO15 = "Scan rate changes to 15 kHz           ";
+    localparam [8*38-1:0] T_VPAT31 = "Scan rate stays at 31 kHz             ";
+    localparam [8*38-1:0] T_VPAT15 = "Scan rate stays at 15 kHz             ";
+    localparam [8*38-1:0] T_VPDMG  = "31 kHz can damage a 15 kHz CRT        ";
+    localparam [8*38-1:0] T_VPBACK = "Use a 15 kHz capable screen           ";
     localparam [8*38-1:0] T_PLUG   = "NOW PLUG THE CONTROLLER INTO SNAC     ";
     localparam [8*38-1:0] T_PRESS  = "PRESS BUTTONS ON THE POCKET / DOCK    ";
     localparam [8*38-1:0] T_NOPAD  = "THIS ADAPTER TYPE HAS NO GAME PADS    ";
@@ -291,6 +295,11 @@ module ui_view
             end
         end else if (in_box) begin
             copy = 1'b1; cp_page = ROM_MSG + {2'd0, notice};
+            if (notice == NT_VIDEO && vp_mode <= 4'd9 && row == 5'd12 &&
+                col >= 6'd8 && col <= 6'd27) begin
+                cp_page = {2'd0, PG_VIDEO};
+                cp_row  = item_row(PG_VIDEO, {1'b0, vp_mode}); cp_col = col - 6'd3;
+            end
             if ((notice == NT_SNAC || notice == NT_PAD) && row == 5'd12 &&
                 col >= 6'd8 && col <= 6'd34) begin
                 cp_page = {2'd0, PG_SNAC};
@@ -519,6 +528,10 @@ module ui_view
     wire [7:0] sec_u = 8'h30 + {4'd0, (sec_left >= 4'd10) ? sec_left - 4'd10 : sec_left};
     wire       out_sog = out_on && (out_video == 4'd1 || out_video == 4'd2);
     wire       sog_file = (video == 4'd1) || (video == 4'd2);
+    // los avisos de 31 kHz solo salen cuando vienen a cuento
+    wire       cur_31k  = (cur >= 5'd5) && (cur <= 5'd9);        // cursor encima
+    wire       sel_31k  = (video >= 4'd5) && (video <= 4'd9);    // modo marcado
+    wire       now_31k  = out_on && (out_video >= 4'd5);         // ya esta saliendo
 
     reg [7:0] ch;
     reg [3:0] pal;
@@ -561,9 +574,32 @@ module ui_view
             if (notice == NT_GUN && gun_31k && row_q == 5'd19 && col_q >= 6'd4 && col_q <= 6'd35) begin
                 ti = col_q - 6'd4; ch = txt(T_GUN31K, ti); pal = PL_RED;
             end
-            if (notice == NT_SOG && row_q == 5'd17 && col_q >= 6'd16 && col_q <= 6'd20) begin
-                ti = col_q - 6'd16;
-                {pal, ch} = sog_chip(ti[2:0], sog_note);
+            if (notice == NT_VIDEO) begin
+                if (row_q == 5'd12 && col_q >= 6'd8 && col_q <= 6'd27) pal = PL_CYAN;
+                if (row_q == 5'd14) begin
+                    if (col_q >= 6'd4 && col_q <= 6'd25) begin
+                        ti = col_q - 6'd4; ch = txt(vp_sog ? T_VPSET : T_VPKEEP, ti);
+                        pal = vp_sog ? PL_TXT : PL_GREY;
+                    end
+                    if (col_q >= 6'd27 && col_q <= 6'd31) begin
+                        ti = col_q - 6'd27;
+                        {pal, ch} = sog_chip(ti[2:0], vp_mode == 4'd1 || vp_mode == 4'd2);
+                    end
+                end
+                if (row_q == 5'd16 && col_q >= 6'd4 && col_q <= 6'd34) begin
+                    ti = col_q - 6'd4;
+                    ch = txt(vp_freq ? ((vp_mode >= 4'd5) ? T_VPTO31 : T_VPTO15)
+                                     : ((vp_mode >= 4'd5) ? T_VPAT31 : T_VPAT15), ti);
+                    pal = vp_freq ? PL_TXT : PL_GREY;
+                end
+                if (row_q == 5'd18 && vp_freq && col_q >= 6'd4 && col_q <= 6'd35) begin
+                    ti = col_q - 6'd4;
+                    ch = txt((vp_mode >= 4'd5) ? T_VPDMG : T_VPBACK, ti);
+                    pal = (vp_mode >= 4'd5) ? PL_RED : PL_AMB;
+                end
+                // solo informa: "A OK" en lugar de "A apply  B cancel"
+                if (!vp_ask && row_q == 5'd21 && col_q >= 6'd8 && col_q <= 6'd24)
+                    ch = (col_q == 6'd8) ? "O" : (col_q == 6'd9) ? "K" : " ";
             end
 
         end else if (gun_q) begin
@@ -681,6 +717,9 @@ module ui_view
                             {pal, ch} = ab_graphic(ti[1:0], ab_of(jt_tab ? jt_snac : snac));
                         end
                     end
+                    // "31 kHz needs an SVGA capable screen"
+                    if (!jt_tab && row_q == 5'd24 && !cur_31k && !sel_31k &&
+                        col_q >= 6'd3 && col_q <= 6'd37) ch = " ";
                     if (jt_tab && row_q == JTP_NOTE && jt_warn &&
                         col_q >= 6'd2 && col_q <= 6'd37) begin
                         ti = col_q - 6'd2; ch = txt(m_ps2 ? T_JPS2 : T_JN64, ti); pal = PL_AMB;
@@ -798,13 +837,7 @@ module ui_view
                     end
                     if (row_q == 5'd22 && col_q >= 6'd3 && col_q <= 6'd36) begin
                         ti = col_q - 6'd3;
-                        if (armed != NONE) begin
-                            ch  = !arm_sog ? txt(T_ARM31, ti) :
-                                  arm_31k  ? txt(T_ARMB, ti)  :
-                                  (armed == 4'd1 || armed == 4'd2) ? txt(T_ARMON, ti)
-                                                                   : txt(T_ARMOFF, ti);
-                            pal = PL_RED;
-                        end else if (counting) begin
+                        if (counting) begin
                             ch = txt(T_COUNT, ti); pal = PL_AMB;
                             if (col_q == 6'd27) ch = sec_t;
                             if (col_q == 6'd28) ch = sec_u;
@@ -818,6 +851,9 @@ module ui_view
                         ch  = (ti < {1'b0, sec_left, 1'b0}) ? CH_BAR_ON : CH_BAR_OFF;
                         pal = (ti < {1'b0, sec_left, 1'b0}) ? PL_AMB : PL_LINE;
                     end
+                    // "31 kHz can damage a 15 kHz only CRT"
+                    if (row_q == 5'd26 && !cur_31k && !now_31k &&
+                        col_q >= 6'd3 && col_q <= 6'd37) ch = " ";
                     if (row_q == 5'd24) begin
                         if (col_q >= 6'd3 && col_q <= 6'd16) begin
                             ti = col_q - 6'd3; ch = txt(T_SOGNOW, ti); pal = PL_CYAN;

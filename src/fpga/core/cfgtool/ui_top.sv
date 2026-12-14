@@ -103,11 +103,11 @@ module ui_top #(
     output reg         an_csync       // activo bajo
 );
     wire        inited, ena, screen_on, osd, pat_on, overlay_on, counting;
-    wire        arm_sog, arm_31k, out_on, sog_note, info_on, disk_ok;
+    wire        out_on, info_on, disk_ok, vp_sog, vp_freq, vp_ask;
     wire [31:0] disk_word;
     wire [2:0]  page, region, tmode, pat_sel, notice, err_code;
     wire [4:0]  cur, snac;
-    wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, armed, out_video;
+    wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, out_video, vp_mode;
     wire [31:0] composed, jt_composed, jt_disk;
     wire [3:0]  jt_vsel, jt_ssel, jt_video;
     wire [4:0]  jt_snac;
@@ -167,9 +167,8 @@ module ui_top #(
         .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode),
         .pat_on(pat_on), .pat_sel(pat_sel), .overlay_on(overlay_on),
-        .counting(counting), .sec_left(sec_left), .armed(armed),
-        .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
-        .notice(notice), .sog_note(sog_note),
+        .counting(counting), .sec_left(sec_left), .out_on(out_on), .out_video(out_video),
+        .notice(notice), .vp_mode(vp_mode), .vp_sog(vp_sog), .vp_freq(vp_freq), .vp_ask(vp_ask),
         .gun_on(gun_on), .gun_pal(gun_pal), .gun_vs_dly(gun_vs_dly), .gun_comp(gun_comp),
         .gun_arm(gun_arm), .gun_clr(gun_clr), .gun_video(gun_video),
         .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
@@ -193,9 +192,8 @@ module ui_top #(
         .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),
         .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk), .unsaved(unsaved),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
-        .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .armed(armed),
-        .arm_sog(arm_sog), .arm_31k(arm_31k), .out_on(out_on), .out_video(out_video),
-        .notice(notice), .sog_note(sog_note),
+        .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .out_on(out_on), .out_video(out_video),
+        .notice(notice), .vp_mode(vp_mode), .vp_sog(vp_sog), .vp_freq(vp_freq), .vp_ask(vp_ask),
         .gun_on(gun_on), .gun_31k(gun_video >= 4'd5),
         .gun_row(gun_row), .gun_col(gun_col), .gun_hit(gun_hit), .gun_cell(gun_cell),
         .port_btn(port_btn), .port_present(port_present),

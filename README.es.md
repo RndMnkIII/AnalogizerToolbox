@@ -143,6 +143,9 @@ El core muestra un aviso cuando hay que moverlos.
 
 **SOG**: ON solo para RGsB y YPbPr; OFF para el resto.
 
+Si el modo que eliges en **VIDEO** o **JT** obliga a mover el interruptor SOG o a
+pasar entre 15 y 31 kHz, sale una ventana que lo recuerda.
+
 **Desenchufa los mandos antes de cambiar de tipo SNAC** y conecta el nuevo
 después de ajustar el interruptor A/B.
 
@@ -215,9 +218,11 @@ el interruptor A/B en **A**. Durante la prueba, la fila inferior muestra:
 | Y | Marcar en el menú el modo que se está viendo (se graba con START) |
 
 Sin confirmar, cada cambio se deshace solo a los 10 s: si la pantalla se queda en
-negro, espera. Los modos de 31 kHz y los que cambian el SOG piden una segunda
-pulsación de A. **31 kHz puede dañar un CRT de solo 15 kHz.** Al salir de la
-pestaña vuelve la salida de arranque.
+negro, espera. Si un modo obliga a mover el interruptor SOG o a pasar entre 15
+y 31 kHz, antes sale la ventana **VIDEO MODE CHANGE** con lo que hay que
+ajustar: A aplica el modo y B lo cancela. La ventana sale también cuando el
+cambio se deshace (por tiempo o al salir de la pestaña). **31 kHz puede dañar un
+CRT de solo 15 kHz.** Al salir de la pestaña vuelve la salida de arranque.
 
 | Temporización | H | V | Sincronismo compuesto |
 |---|---|---|---|

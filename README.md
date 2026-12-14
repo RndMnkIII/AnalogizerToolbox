@@ -144,6 +144,9 @@ The core warns you when they have to be moved.
 
 **SOG**: ON only for RGsB and YPbPr; OFF for everything else.
 
+When the mode you pick on **VIDEO** or **JT** moves the SOG switch or changes
+between 15 and 31 kHz, a window reminds you.
+
 **Unplug the controllers before changing the SNAC type**, and plug in the new one
 after setting the A/B switch.
 
@@ -214,9 +217,11 @@ and the A/B switch at **A**. During the test, the bottom row shows:
 | Y | Mark in the menu the mode you are watching (saved with START) |
 
 Unless confirmed, every change undoes itself after 10 s: if the screen goes black,
-wait. 31 kHz modes and modes that change SOG ask for a second press of A.
-**31 kHz can damage a 15 kHz only CRT.** Leaving the tab restores the start-up
-output.
+wait. If a mode moves the SOG switch or changes between 15 and 31 kHz, a
+**VIDEO MODE CHANGE** window says what to set first: A applies the mode, B
+cancels. The window also appears when the change is undone (time-out or leaving
+the tab). **31 kHz can damage a 15 kHz only CRT.** Leaving the tab restores the
+start-up output.
 
 | Timing | H | V | Composite sync |
 |---|---|---|---|

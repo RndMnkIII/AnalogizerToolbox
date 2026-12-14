@@ -7,8 +7,8 @@
             "description": "Analogizer settings and controller/video tests",
             "author": "RndMnkIII",
             "url": "https://github.com/RndMnkIII",
-            "version": "1.0.0",
-            "date_release": "2026-12-13"
+            "version": "1.0.1",
+            "date_release": "2026-12-14"
         },
         "framework": {
             "target_product": "Analogue Pocket",

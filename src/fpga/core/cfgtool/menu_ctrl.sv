@@ -85,15 +85,16 @@ module menu_ctrl
     output reg         overlay_on,
     output reg         counting,
     output reg  [3:0]  sec_left,
-    output reg  [3:0]  armed,         // modo pendiente de segunda pulsacion (F = ninguno)
-    output reg         arm_sog,       // ... porque cambia el interruptor SOG
-    output reg         arm_31k,       // ... porque pasa a 31 kHz
     output wire        out_on,        // hay video saliendo por el Analogizer
     output wire [3:0]  out_video,     // y este es su modo
 
     // avisos modales
     output reg  [2:0]  notice,        // NT_*
-    output reg         sog_note,      // posicion que pide el aviso de SOG
+    // ... y lo que cuenta el aviso de cambio de modo de video
+    output reg  [3:0]  vp_mode,       // modo al que se pasa
+    output reg         vp_sog,        // hay que mover el interruptor SOG
+    output reg         vp_freq,       // cambia entre 15 y 31 kHz
+    output reg         vp_ask,        // 1: A aplica y B cancela; 0: solo informa
 
     // prueba de la GunCon (ver gun_test.sv)
     output reg         gun_on,
@@ -129,7 +130,7 @@ module menu_ctrl
                      PG_VTEST = 3'd6, PG_JT = 3'd7;
 
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
-                     NT_STOP = 3'd3, NT_SOG = 3'd4, NT_GUN = 3'd5;
+                     NT_STOP = 3'd3, NT_VIDEO = 3'd4, NT_GUN = 3'd5;
 
     // La GunCon necesita que la imagen empiece antes en NTSC para que quede
     // tiempo de leerla entre la ultima linea y el sincronismo vertical (los
@@ -140,8 +141,6 @@ module menu_ctrl
                      MSG_MODIFIED = 4'd3, MSG_SAVING = 4'd4, MSG_SAVED = 4'd5,
                      MSG_ERR_OPEN = 4'd6, MSG_ERR_WRITE = 4'd7, MSG_TIMEOUT = 4'd8,
                      MSG_SNAC_ON = 4'd9, MSG_NOJT = 4'd10, MSG_ERR_JT = 4'd11;
-
-    localparam [3:0] NONE = 4'hF;
 
     //------------------------------------------------------------ sincronizadores
     reg [1:0] loaded_sync = 2'd0;
@@ -175,8 +174,9 @@ module menu_ctrl
         save_tgl = 1'b0; save_word = 32'd0; save_word2 = 32'd0; save_mask = 2'd0; inited = 1'b0; page = PG_VIDEO; cur = 5'd0;
         pad_on = 1'b0; vt_on = 1'b0; vt_video = 4'd0; tmode = 3'd0;
         pat_on = 1'b0; pat_sel = 3'd0; overlay_on = 1'b1; counting = 1'b0;
-        sec_left = 4'd0; armed = NONE; arm_sog = 1'b0; arm_31k = 1'b0;
-        notice = NT_NONE; sog_note = 1'b0; err_code = 3'd0;
+        sec_left = 4'd0;
+        notice = NT_NONE; err_code = 3'd0;
+        vp_mode = 4'd0; vp_sog = 1'b0; vp_freq = 1'b0; vp_ask = 1'b0;
         gun_on = 1'b0; gun_arm = 1'b0; gun_clr = 1'b0;
         req_tgl = 1'b0; req_idx = 4'd0; req_data = 32'd0;
         info_on = 1'b0; disk_ok = 1'b0; disk_word = 32'd0;
@@ -186,6 +186,11 @@ module menu_ctrl
     // interruptor SOG: ON solo en RGsB (1) e YPbPr (2)
     function sog_of(input [3:0] v);
         sog_of = (v == 4'd1) || (v == 4'd2);
+    endfunction
+
+    // scandoubler: 31 kHz; el resto, 15 kHz
+    function is_31k(input [3:0] v);
+        is_31k = (v >= 4'd5);
     endfunction
 
     assign out_on    = vt_on || boot_ena;
@@ -305,9 +310,38 @@ module menu_ctrl
 
     // A en la pestana CRT
     wire [3:0] sel_v    = cur[3:0];
-    wire       need_31k = (sel_v >= 4'd5) && !live31;
+    wire       need_31k = is_31k(sel_v) != live31;                  // 15 <-> 31 kHz
     wire       need_sog = sog_of(sel_v) != (out_on && sog_of(out_video));
     wire       ilace_t  = (tmode == 3'd2) || (tmode == 3'd4);
+
+    // a lo que se vuelve si la prueba no se confirma
+    wire       back_on   = kept_on || boot_ena;
+    wire [3:0] back_v    = kept_on ? kept_video : boot_video;
+    wire       back_sog  = back_on && (sog_of(back_v) != sog_of(vt_video));
+    wire       back_freq = back_on && (is_31k(back_v) != is_31k(vt_video));
+
+    wire [3:0] jt_prev  = (jt_vsel == JV_OFF) ? 4'd0 : jt_vsel;
+
+    // abre el aviso de cambio de modo, solo si cambia algo de lo que avisar
+    task video_notice(input [3:0] to, input sog_chg, input freq_chg, input ask);
+        if (sog_chg || freq_chg) begin
+            notice  <= NT_VIDEO;
+            vp_mode <= to;
+            vp_sog  <= sog_chg;
+            vp_freq <= freq_chg;
+            vp_ask  <= ask;
+        end
+    endtask
+
+    // saca un modo en la pestana CRT, con su plazo para confirmarlo
+    task try_video(input [3:0] v);
+        begin
+            vt_on    <= 1'b1;
+            vt_video <= v;
+            if (is_31k(v) && ilace_t) tmode <= tmode - 3'd1;
+            counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
+        end
+    endtask
 
     //------------------------------------------------------------ control
     always @(posedge clk) begin
@@ -323,6 +357,11 @@ module menu_ctrl
                     vt_on    <= kept_on;
                     vt_video <= kept_video;
                     tmode    <= kept_tmode;
+                    // si hay que volver a tocar algo, se avisa
+                    if (back_sog || back_freq) begin
+                        pat_on <= 1'b0;
+                        video_notice(back_v, back_sog, back_freq, 1'b0);
+                    end else if (notice == NT_VIDEO) notice <= NT_NONE;
                 end
             end else sec_cnt <= sec_cnt + 24'd1;
         end
@@ -340,8 +379,8 @@ module menu_ctrl
             boot_video <= 4'd0; boot_ena <= 1'b0;
             pad_on <= 1'b0; vt_on <= 1'b0; vt_video <= 4'd0; tmode <= 3'd0;
             pat_on <= 1'b0; pat_sel <= 3'd0; overlay_on <= 1'b1;
-            kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0; armed <= NONE;
-            notice <= NT_NONE; sog_note <= 1'b0;
+            kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0;
+            notice <= NT_NONE; vp_ask <= 1'b0;
             gun_on <= 1'b0; info_on <= 1'b0; ref_load <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
@@ -376,6 +415,7 @@ module menu_ctrl
             if (k_a) begin
                 notice <= NT_NONE;
                 if (notice == NT_PAD) pad_on <= 1'b1;
+                if (notice == NT_VIDEO && vp_ask) try_video(vp_mode);
                 if (notice == NT_GUN && !gun_31k) begin
                     gun_on <= 1'b1;
                     tmode  <= gun_pal ? 3'd3 : 3'd1;
@@ -389,7 +429,8 @@ module menu_ctrl
                         cur    <= 5'd0;
                     end
                 end
-            end else if (k_b && (notice == NT_PAD || notice == NT_STOP || notice == NT_GUN)) begin
+            end else if (k_b && (notice == NT_PAD || notice == NT_STOP || notice == NT_GUN ||
+                             (notice == NT_VIDEO && vp_ask))) begin
                 notice <= NT_NONE;
             end
         end else if (gun_on) begin
@@ -449,15 +490,13 @@ module menu_ctrl
                 page  <= k_prev ? page_prev : page_next;
                 cur   <= 5'd0;
                 // al salir de CRT la salida vuelve a la de arranque
-                if (vt_on && boot_ena && (sog_of(vt_video) != sog_of(boot_video))) begin
-                    notice   <= NT_SOG;
-                    sog_note <= sog_of(boot_video);
-                end
-                vt_on <= 1'b0; tmode <= 3'd0; armed <= NONE;
+                if (vt_on && boot_ena)
+                    video_notice(boot_video, sog_of(boot_video) != sog_of(vt_video),
+                                 is_31k(boot_video) != is_31k(vt_video), 1'b0);
+                vt_on <= 1'b0; tmode <= 3'd0;
                 kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0;
             end else if (k_up || k_down) begin
                 cur   <= cur_next;
-                armed <= NONE;
             end else if (k_a) begin
                 if (page == PG_PAD) begin
                     if (snac == 5'd0) pad_on <= 1'b1;
@@ -466,25 +505,15 @@ module menu_ctrl
                     if (counting && sel_v == vt_video) begin           // confirmar
                         counting <= 1'b0;
                         kept_on <= 1'b1; kept_video <= vt_video; kept_tmode <= tmode;
-                    end else if ((need_31k || need_sog) && armed != sel_v) begin
-                        armed   <= sel_v;                              // otra A
-                        arm_sog <= need_sog;
-                        arm_31k <= need_31k;
-                    end else begin
-                        armed    <= NONE;
-                        vt_on    <= 1'b1;
-                        vt_video <= sel_v;
-                        if (sel_v >= 4'd5 && ilace_t) tmode <= tmode - 3'd1;
-                        counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
-                    end
+                    end else if (need_31k || need_sog) begin           // preguntar antes
+                        video_notice(sel_v, need_sog, need_31k, 1'b1);
+                    end else try_video(sel_v);
                 end else begin
                     case (page)
                         PG_VIDEO: begin
                             video <= cur[3:0];
-                            if (sog_of(cur[3:0]) != sog_of(video)) begin
-                                notice   <= NT_SOG;
-                                sog_note <= sog_of(cur[3:0]);
-                            end
+                            video_notice(cur[3:0], sog_of(cur[3:0]) != sog_of(video),
+                                         is_31k(cur[3:0]) != is_31k(video), 1'b0);
                         end
                         PG_SNAC: begin
                             snac <= snac_code(cur);
@@ -494,8 +523,12 @@ module menu_ctrl
                         PG_ASSIGN: assign_sel <= cur[3:0];
                         PG_REGION: region     <= cur[2:0];
                         PG_JT: begin           // columna VIDEO y columna SNAC
-                            if (cur < JT_ITEMS) jt_vsel <= cur[3:0];
-                            else                jt_ssel <= 4'(cur - JT_ITEMS);
+                            if (cur < JT_ITEMS) begin
+                                jt_vsel <= cur[3:0];
+                                if (cur[3:0] != JV_OFF)       // "sin video": nada que mover
+                                    video_notice(cur[3:0], sog_of(cur[3:0]) != sog_of(jt_prev),
+                                                 is_31k(cur[3:0]) != is_31k(jt_prev), 1'b0);
+                            end else jt_ssel <= 4'(cur - JT_ITEMS);
                         end
                         default: begin                                 // PG_GENERAL
                             if (cur == 5'd0)      ena       <= ~ena;
@@ -508,15 +541,13 @@ module menu_ctrl
                 end
             end else if (k_sel) begin
                 info_on <= 1'b1;
-                armed   <= NONE;
             end else if (page == PG_PAD && k_y && psx_type) begin
                 notice <= NT_GUN;
             end else if (page == PG_VTEST && k_b) begin
                 pat_on <= 1'b1;
-                armed  <= NONE;
             end else if (page == PG_VTEST && k_x) begin
                 if (!vt_on) vt_video <= start_video;
-                vt_on <= 1'b1; tmode <= t_new; armed <= NONE;
+                vt_on <= 1'b1; tmode <= t_new;
                 cur <= {1'b0, x_video};      // el cursor, en el modo que sale: A lo confirma
                 counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
             end else if (page == PG_VTEST && k_y) begin

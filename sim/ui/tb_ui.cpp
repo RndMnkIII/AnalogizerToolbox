@@ -224,14 +224,26 @@ int main(int argc, char** argv) {
     press(SEL); CHECK(t->d_info, "SELECT abre el resumen");
     press(SEL); CHECK(!t->d_info, "y lo cierra");
     // con cambios sin grabar el resumen sigue enseñando lo de la tarjeta
+    CHECK(!has(24, "31 kHz"), "VIDEO: aviso de 31 kHz con un modo de 15 kHz");
     for (int i = 0; i < 5; i++) press(DOWN);
-    press(KA); CHECK(t->d_notice == 4, "aviso SOG al marcar scandoubler");
+    CHECK(has(24, "31 kHz needs an SVGA"), "VIDEO: sin aviso sobre un modo de 31 kHz");
+    press(KA); CHECK(t->d_notice == 4 && !t->d_vpask, "aviso al marcar scandoubler");
+    CHECK(has(11, "VIDEO MODE CHANGE") && has(12, "Scandoubler 0%") &&
+          has(14, "Set the SOG switch to") && has(14, "OFF") &&
+          has(16, "Scan rate changes to 31 kHz") && has(18, "can damage") &&
+          has(21, "OK") && !has(21, "cancel"), "texto del aviso a 31 kHz");
+    capture("02b_aviso_31k_video");
     press(KA);
     press(SEL); CHECK(t->d_info && has(10, "YPbPr component") && has(24, "NOT SAVED"),
                       "resumen con cambios pendientes");
     press(START); CHECK(!t->d_info && t->d_msg == 3, "START en el resumen no graba (msg %d)", t->d_msg);
     for (int i = 0; i < 3; i++) press(UP);
-    press(KA); press(KA);                         // vuelve a YPbPr
+    CHECK(has(24, "31 kHz needs an SVGA"), "VIDEO: con 31 kHz marcado el aviso se queda");
+    press(KA);                                    // vuelve a YPbPr: de 31 a 15 kHz
+    CHECK(t->d_notice == 4 && has(12, "YPbPr component") && has(14, "ON") &&
+          has(16, "changes to 15 kHz") && has(18, "Use a 15 kHz"), "aviso de vuelta a 15 kHz");
+    press(KA);
+    CHECK(!has(24, "31 kHz"), "VIDEO: el aviso no se quita al volver a 15 kHz");
     press(UP); press(UP);
     CHECK(t->d_cur == 0 && t->d_notice == 0 && t->d_composed == word, "de vuelta: %d %08x",
           t->d_cur, t->d_composed);
@@ -239,6 +251,8 @@ int main(int argc, char** argv) {
     CHECK(t->d_cur == 3, "cursor %d", t->d_cur);
     press(KA);                            // Y/C NTSC: cambia el SOG
     CHECK(t->d_notice == 4, "aviso SOG %d", t->d_notice);
+    CHECK(has(14, "Set the SOG switch to") && has(16, "stays at 15 kHz") && !has(18, "damage"),
+          "aviso solo de SOG");
     capture("02_aviso_sog");
     press(DOWN); CHECK(t->d_cur == 3, "el aviso no bloquea");
     press(KA); CHECK(t->d_notice == 0, "cierra aviso");
@@ -279,13 +293,20 @@ int main(int argc, char** argv) {
     press(KA); CHECK(!t->pad_on && t->d_page == 6, "sale a CRT");
 
     capture("12_crt");
+    CHECK(!has(26, "31 kHz"), "CRT: aviso de 31 kHz sobre un modo de 15 kHz");
     press(DOWN); press(KA);               // RGsB: cambia SOG (fichero YPbPr ya lo tiene ON)
     CHECK(t->vt_on && t->vt_video == 1 && t->d_counting, "prueba RGsB");
     press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN); press(DOWN);
-    press(KA);                            // scandoubler 0 %: dos avisos a la vez
-    CHECK(t->d_armed == 7 && t->vt_video == 1, "31 kHz pide otra A (%d)", t->d_armed);
+    CHECK(has(26, "31 kHz can damage"), "CRT: sin aviso sobre un modo de 31 kHz");
+    press(KA);                            // scandoubler: SOG y 31 kHz a la vez
+    CHECK(t->d_notice == 4 && t->d_vpask && t->d_vpmode == 7 && t->vt_video == 1,
+          "CRT: falta la ventana (%d)", t->d_notice);
+    CHECK(has(16, "changes to 31 kHz") && has(21, "apply") && has(21, "cancel"), "CRT: texto");
     capture("13_crt_aviso_31k");
+    press(UP); CHECK(t->d_cur == 7, "la ventana bloquea el menu");
+    press(KB); CHECK(t->d_notice == 0 && t->vt_video == 1, "B cancela sin cambiar nada");
     press(UP); press(UP); press(UP); press(UP); press(UP); press(UP);
+    CHECK(!has(26, "31 kHz"), "CRT: el aviso no se quita al volver a 15 kHz");
     press(KA); CHECK(!t->d_counting, "confirmado");
     press(KX); CHECK(t->d_tmode == 1 && t->d_counting, "NTSC 240p");
     capture("14_crt_contando");
@@ -365,6 +386,36 @@ int main(int argc, char** argv) {
         press(START); run(5000);
         press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(9, "ENABLED"),
                           "tras grabar, el resumen ya lee el fichero");
+        // fichero con scandoubler: ya sale a 31 kHz, el aviso de CRT se queda
+        start(1, (1u << 5) | (5u << 10));
+        press(KA);
+        CHECK(has(24, "31 kHz needs an SVGA"), "VIDEO: fichero a 31 kHz sin aviso");
+        for (int i = 0; i < 6; i++) press(R1);
+        CHECK(t->d_page == 6 && t->d_cur == 0 && has(26, "31 kHz can damage"),
+              "CRT: saliendo a 31 kHz sin aviso");
+        // CRT desde RGBS: aplicar 31 kHz, dejar que se deshaga y salir de la pestana
+        start(1, 1u << 5);
+        press(KA);
+        for (int i = 0; i < 6; i++) press(R1);
+        for (int i = 0; i < 5; i++) press(DOWN);
+        press(KA);
+        CHECK(t->d_notice == 4 && t->d_vpask && !t->vt_on && has(14, "SOG switch stays") &&
+              has(16, "changes to 31 kHz"), "CRT: ventana desde RGBS");
+        press(KA);
+        CHECK(t->d_notice == 0 && t->vt_on && t->vt_video == 5 && t->d_counting, "CRT: A aplica");
+        run(7000000);                                 // vence el plazo
+        CHECK(!t->d_counting && !t->vt_on && t->d_notice == 4 && !t->d_vpask,
+              "al deshacerse avisa (%d)", t->d_notice);
+        CHECK(has(12, "RGBS") && has(16, "changes to 15 kHz") && has(21, "OK") &&
+              !has(21, "cancel"), "texto al deshacerse");
+        capture("22_aviso_vuelta_15k");
+        press(KA); CHECK(t->d_notice == 0, "cierra el aviso de vuelta");
+        press(KA); press(KA); CHECK(t->vt_on && t->d_counting, "CRT: otra vez a 31 kHz");
+        press(KA); CHECK(!t->d_counting, "confirmado");
+        press(R1);
+        CHECK(t->d_page == 7 && !t->vt_on && t->d_notice == 4 && !t->d_vpask &&
+              has(16, "changes to 15 kHz"), "al salir de CRT avisa (%d)", t->d_notice);
+        press(KA);
         start(1, 0);                                  // cuatro ceros
         CHECK(has(9, "DISABLED"), "resumen desactivado");
         CHECK(!has(10, "RGBS") && !has(12, "None") && has(18, "00 00 00 00"), "campos sin valor");
@@ -405,6 +456,8 @@ int main(int argc, char** argv) {
         };
         auto word = [](uint32_t video, uint32_t snac) { return (video << 10) | (1u << 5) | snac; };
         auto save = []() { press(START); run(5000); };
+        // A sobre un modo de video: cierra la ventana si sale
+        auto pick = []() { press(KA); if (t->d_notice == 4) press(KA); };
         auto to = [](int item) {                      // cursor a la opcion 'item'
             for (int i = 0; i < 24 && t->d_cur != item; i++) press(DOWN);
             CHECK(t->d_cur == item, "cursor %d, queria %d", t->d_cur, item);
@@ -456,8 +509,13 @@ int main(int argc, char** argv) {
               !has(27, "save") && !has(27, "tabs"), "sin texto de mas");
         CHECK(has(28, "82000000"), "bytes de crtcfg.bin en la linea de estado");
         capture("28_jt_inicial");
-        for (int v = 9; v >= 0; v--) {
+        for (int v = 9, prev = 0; v >= 0; v--) {
             to(v); press(KA);
+            bool warn = v != 9 && (((v == 1 || v == 2) != (prev == 1 || prev == 2)) ||
+                                   ((v >= 5) != (prev >= 5)));
+            CHECK((t->d_notice == 4) == warn, "JT: aviso del video %d (%d)", v, t->d_notice);
+            if (t->d_notice) press(KA);
+            prev = v == 9 ? 0 : v;
             CHECK(t->d_jt == v_ref[v], "opcion video %d: %08x", v, t->d_jt);
             CHECK(switches(v == 1 || v == 2 ? "ON" : v == 9 ? "" : "OFF", '-'), "SOG del video %d", v);
         }
@@ -485,14 +543,14 @@ int main(int argc, char** argv) {
               t->save_mask, t->save_word2);
         press(SEL); CHECK(has(20, "RGBS") && has(22, "82 00 00 00") && has(10, "RGsB"), "los dos, distintos");
         press(KA);
-        to(1); press(KA);                             // JT: RGsB
+        to(1); pick();                                // JT: RGsB
         press(RIGHT); CHECK(t->d_page == 0 && has(28, "NOT SAVED"), "el cambio de JT se avisa en otra pestana");
         press(SEL); CHECK(has(24, "NOT SAVED") && has(20, "RGBS"), "resumen: lo de la tarjeta"); press(KA);
         save();
         CHECK(t->save_mask == 2 && t->save_word2 == 0xC0800000u && t->d_msg == 5, "desde VIDEO, solo JT: %d",
               t->save_mask);
-        press(DOWN); press(DOWN); press(KA);          // principal: YPbPr
-        press(L1); to(2); press(KA);                  // JT: YPbPr
+        press(DOWN); press(DOWN); pick();             // principal: YPbPr
+        press(L1); to(2); pick();                     // JT: YPbPr
         save();
         CHECK(t->save_mask == 3 && t->d_msg == 5, "cambiados los dos: %d", t->save_mask);
         for (int i = 0; i < 4; i++) press(RIGHT);      // REG: cambiar y deshacer
@@ -503,7 +561,7 @@ int main(int argc, char** argv) {
         // al volver a arrancar cada uno conserva lo suyo, aunque coincidan
         start(w, 1, 0xA0800000u);
         CHECK(t->d_jt_vsel == 2 && !has(24, "NOT SAVED"), "coincide con VIDEO");
-        press(KA); press(DOWN); press(KA);            // principal: RGsB
+        press(KA); press(DOWN); pick();               // principal: RGsB
         CHECK(t->d_jt == 0xA0800000u && t->d_composed == word(1, 0x11), "JT no sigue a VIDEO: %08x", t->d_jt);
         start(w, 1, 0x82003000u);
         CHECK(t->d_jt_vsel == 0 && t->d_jt_ssel == 3, "leido %d %d", t->d_jt_vsel, t->d_jt_ssel);
@@ -536,7 +594,7 @@ int main(int argc, char** argv) {
         save(); CHECK(t->save_mask == 1, "START en VIDEO lo crea: %d", t->save_mask);
         start(0, 0, 0); press(KA); save();
         CHECK(t->save_mask == 1, "sin ficheros, START en VIDEO: %d", t->save_mask);
-        start(0, 0, 0); press(KA); press(L1); to(1); press(KA); save();
+        start(0, 0, 0); press(KA); press(L1); to(1); pick(); save();
         CHECK(t->save_mask == 2, "sin ficheros, START en JT: %d", t->save_mask);
         has_a = 1;
 
@@ -555,7 +613,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 3; i++) press(RIGHT);     // principal: otra region
         press(DOWN); press(KA);
         for (int i = 0; i < 4; i++) press(L1);
-        to(2); press(KA);                             // JT: YPbPr
+        to(2); pick();                                // JT: YPbPr
         t->res_stage = 1; t->res_code = 4; t->res_file = 1;
         save();
         CHECK(t->save_mask == 3 && has(28, "ERROR 4 ON crtcfg.bin"), "error en crtcfg.bin");

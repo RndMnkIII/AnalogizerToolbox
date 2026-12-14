@@ -31,7 +31,8 @@ module tb_ui (
     output wire [2:0]  d_page, d_notice, d_tmode,
     output wire [4:0]  d_cur,
     output wire [31:0] d_composed,
-    output wire [3:0]  d_armed, d_msg,
+    output wire [3:0]  d_vpmode, d_msg,
+    output wire        d_vpask,
     output wire        d_counting, d_pat, d_splash,
     // ajustes del menu de la Pocket
     input  wire [31:0] b_addr, b_data,
@@ -83,7 +84,8 @@ module tb_ui (
     assign d_tmode    = u_ui.u_menu.tmode;
     assign d_cur      = u_ui.u_menu.cur;
     assign d_composed = u_ui.u_menu.composed;
-    assign d_armed    = u_ui.u_menu.armed;
+    assign d_vpmode   = u_ui.u_menu.vp_mode;
+    assign d_vpask    = u_ui.u_menu.vp_ask;
     assign d_msg      = u_ui.u_menu.msg;
     assign d_counting = u_ui.u_menu.counting;
     assign d_pat      = u_ui.u_menu.pat_on;
