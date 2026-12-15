@@ -55,13 +55,18 @@ jobs:
             exit 1
           fi
 
+  # Publishes a release with the .zip: for a tag "v*", or for a push to main whose
+  # version in core.json has no release yet (so a release is: bump the version,
+  # add .github/release-notes/<version>.md, merge)
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           name: AnalogizerToolbox-sd
@@ -70,6 +75,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" RndMnkIII.AnalogizerToolbox.zip \
-            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes \
-            --notes "Unzip the .zip at the root of the Pocket SD card, merging the folders (do not replace them). Then open Utility > Analogizer Toolbox. See the README."
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            version=$(sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' dist/Cores/RndMnkIII.AnalogizerToolbox/core.json | head -n 1)
+            test -n "$version"
+            tag="v$version"
+          fi
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              gh release upload "$tag" RndMnkIII.AnalogizerToolbox.zip --repo "$GITHUB_REPOSITORY" --clobber
+            else
+              echo "Release $tag already exists: nothing to publish"
+            fi
+            exit 0
+          fi
+          notes=".github/release-notes/${tag#v}.md"
+          if [ -f "$notes" ]; then
+            args=(--notes-file "$notes")
+          else
+            args=(--generate-notes --notes "Unzip the .zip at the root of the Pocket SD card, merging the folders (do not replace them). Then open Utility > Analogizer Toolbox. See the README.")
+          fi
+          gh release create "$tag" RndMnkIII.AnalogizerToolbox.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Analogizer Toolbox ${tag#v}" "${args[@]}"

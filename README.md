@@ -446,7 +446,10 @@ No local Quartus needed: `.github/workflows/build.yml` compiles and packages the
 Quartus in a Docker container on every push to `main` (changes to `.md` files aside), on pull
 requests, or by hand from the *Actions* tab. Download the `AnalogizerToolbox-sd` artifact of
 the run; inside it is the `.zip` to unzip at the root of the SD card. Pushing a tag such as
-`v1.0.2` also publishes that `.zip` as a release. The run fails if timing is not met.
+`v1.0.2` also publishes that `.zip` as a release. So does a push to `main` whose `version`
+in `core.json` has no release yet: it creates `v<version>` with the notes in
+`.github/release-notes/<version>.md`. To release, bump the version, add that notes file and merge.
+The run fails if timing is not met.
 
 ### Layout
 
