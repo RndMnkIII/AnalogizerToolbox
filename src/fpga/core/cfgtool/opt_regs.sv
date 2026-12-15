@@ -16,7 +16,9 @@
 //    0x20000018 CAL_Y    idem
 //    0x2000001C LIGHT    gris del fondo de la prueba, 64..255 (204)
 //    0x20000020 RESET    escribir 1: ajustes de la pistola de fabrica (TV no)
-//    0x20000028 HELP     asistente Jr.: 0 apagado, 1 encendido (1)
+//    0x20000028 HELP     asistente Jr.: 0 encendido, 1 apagado (0). Va al reves a proposito:
+//                        si la Pocket escribe un 0 por no tener el ajuste guardado (de una version
+//                        anterior, por ejemplo), el asistente queda encendido
 //    0x2000002C HLANG    idioma del asistente: 0 ingles, 1 espanol (0)
 //------------------------------------------------------------------------------
 `default_nettype none
@@ -55,7 +57,7 @@ module opt_regs (
     reg [3:0] r_vsn = VS_NTSC_DEF, r_vsp = VS_PAL_DEF;
     reg signed [8:0] r_calx = 9'sd0, r_caly = 9'sd0;
     reg [7:0] r_light = LIGHT_DEF;
-    reg       r_help = 1'b1, r_hlang = 1'b0;
+    reg       r_hoff = 1'b0, r_hlang = 1'b0;
 
     function automatic [1:0] to3(input [31:0] v);             // 0..2
         to3 = (v > 32'd2) ? 2'd2 : v[1:0];
@@ -99,7 +101,7 @@ module opt_regs (
                 OPT_CAL_X:   r_calx  <= to_cal(wd);
                 OPT_CAL_Y:   r_caly  <= to_cal(wd);
                 OPT_LIGHT:   r_light <= to_light(wd);
-                OPT_HELP:    r_help  <= (wd != 32'd0);
+                OPT_HELP:    r_hoff  <= (wd != 32'd0);
                 OPT_HLANG:   r_hlang <= (wd != 32'd0);
                 OPT_RESET:   if (wd != 32'd0) begin
                     r_std <= 2'd0; r_sync <= 1'b0; r_vsn <= VS_NTSC_DEF; r_vsp <= VS_PAL_DEF;
@@ -125,7 +127,7 @@ module opt_regs (
             OPT_CAL_X:   rd_data = {{23{r_calx[8]}}, r_calx};
             OPT_CAL_Y:   rd_data = {{23{r_caly[8]}}, r_caly};
             OPT_LIGHT:   rd_data = {24'd0, r_light};
-            OPT_HELP:    rd_data = {31'd0, r_help};
+            OPT_HELP:    rd_data = {31'd0, r_hoff};
             OPT_HLANG:   rd_data = {31'd0, r_hlang};
             default:     rd_data = 32'd0;
         endcase
@@ -134,8 +136,9 @@ module opt_regs (
     //------------------------------------------------------------- copia a clk_vid
     // los ajustes cambian muy de tarde en tarde: se aceptan cuando dos muestras
     // seguidas coinciden, asi no se ve nunca un valor a medias
-    wire [40:0] bus = {r_tv, r_std, r_sync, r_vsn, r_vsp, r_calx, r_caly, r_light, r_help, r_hlang};
+    wire [40:0] bus = {r_tv, r_std, r_sync, r_vsn, r_vsp, r_calx, r_caly, r_light, r_hoff, r_hlang};
     reg  [40:0] s1 = 41'd0, s2 = 41'd0, s3 = 41'd0;
+    reg         help_off = 1'b0;
     reg  [2:0]  age = 3'd0;            // no copiar antes de tener muestras de verdad
 
     initial begin
@@ -147,7 +150,10 @@ module opt_regs (
     always @(posedge clk_vid) begin
         s1 <= bus; s2 <= s1; s3 <= s2;
         if (age != 3'd4) age <= age + 3'd1;
-        else if (s2 == s3) {tv, std, sync_comp, vs_ntsc, vs_pal, cal_x, cal_y, light, help_on, help_lang} <= s3;
+        else if (s2 == s3) begin
+            {tv, std, sync_comp, vs_ntsc, vs_pal, cal_x, cal_y, light, help_off, help_lang} <= s3;
+            help_on <= ~s3[1];
+        end
     end
 endmodule
 `default_nettype wire

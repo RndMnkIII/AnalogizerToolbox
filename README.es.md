@@ -38,7 +38,8 @@ Contenido:
 2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
    Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
    `/Assets/jtpatreon/common/`: ahí se graban los archivos. Si copias a mano y no
-   existen, créalas. **Combina las carpetas, no las reemplaces** (Finder de macOS
+   existen, créalas. (El zip lleva un texto pequeño en cada una para que cualquier descompresor las cree.)
+   **Combina las carpetas, no las reemplaces** (Finder de macOS
    las reemplaza si no se le indica otra cosa): en `jtpatreon` hay archivos de
    los jtcores.
 3. En la Pocket: categoría **Utility**, plataforma **Analogizer Toolbox**.
@@ -336,6 +337,12 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 - Con el menú abierto, Toolbox ignora los botones.
 
 ## Novedades
+
+**1.0.3** (15/12/2026)
+- **Jr. assistant** viene en On por defecto: en la 1.0.2 podía arrancar en Off. El ajuste se guarda
+  ahora al revés y es uno nuevo, así que si lo habías puesto en Off en la 1.0.2, vuelve a ponerlo.
+- Las carpetas `Assets` vuelven a estar en el zip: cada una lleva un texto pequeño, porque
+  algunos descompresores se saltan las carpetas vacías.
 
 **1.0.2** (15/12/2026)
 - **Analogizer Jr.**, un asistente de ayuda dentro del core ([cómo funciona](#analogizer-jr-asistente-de-ayuda)):

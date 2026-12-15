@@ -38,7 +38,8 @@ Contents:
 2. Copy its contents (`Assets`, `Cores`, `Platforms`) to the root of the SD card.
    Check that `/Assets/analogizer/common/` and `/Assets/jtpatreon/common/` exist:
    the files are written there. If you copy by hand and they are missing, create
-   them. **Merge the folders, do not replace them** (the macOS Finder replaces
+   them. (The zip holds a small text file in each so that every unzip tool creates them.)
+   **Merge the folders, do not replace them** (the macOS Finder replaces
    them unless told otherwise): `jtpatreon` holds files that belong to the
    jtcores.
 3. On the Pocket: category **Utility**, platform **Analogizer Toolbox**.
@@ -333,6 +334,12 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 - While the menu is open, the Toolbox ignores the buttons.
 
 ## What's new
+
+**1.0.3** (2026-12-15)
+- **Jr. assistant** is On by default: in 1.0.2 it could start Off. The setting is now stored the other
+  way round and is a new one, so if you had set it to Off in 1.0.2, set it again.
+- The `Assets` folders are in the zip again: each holds a small text file, because some unzip
+  tools skip empty folders.
 
 **1.0.2** (2026-12-15)
 - **Analogizer Jr.**, a help assistant inside the core ([how it works](#analogizer-jr-help-assistant)):
