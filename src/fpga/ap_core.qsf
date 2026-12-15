@@ -758,6 +758,8 @@ set_global_assignment -name SDC_FILE core/core_constraints.sdc
 set_global_assignment -name QIP_FILE core/mf_pllbase.qip
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/ui_pkg.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jt_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jr_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/help_pkg.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/cfg_file.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/menu_ctrl.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/ui_view.sv
@@ -768,6 +770,11 @@ set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/gun_test.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/opt_regs.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/test_pattern.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/splash_layer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/assist_top.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/help_ctrl.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jr_anim.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jr_layer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/bubble_layer.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/joybus_tx.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/joybus_rx.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/n64_pad_map.sv

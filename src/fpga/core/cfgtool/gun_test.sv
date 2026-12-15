@@ -10,6 +10,12 @@
 //     X = pulsos de 8 MHz desde el HSYNC    Y = lineas desde el VSYNC
 //     X=1 Y=0Ah: sin luz                    X=1 Y=5: luz inesperada
 //  Un pixel de 6 MHz son 4/3 pulsos de X.
+//
+//  Ademas da un pulso 'shot' con la posicion del disparo (coordenadas de la
+//  interfaz) cada vez que se aprieta el gatillo sobre la imagen; Analogizer Jr.
+//  lo usa para saber si le has dado.  Si el gatillo se aprieta justo cuando la
+//  pistola ya no ve luz (apuntando a una zona oscura de la imagen, como el
+//  contorno de Jr.), se usa la ultima posicion valida de los ultimos sondeos.
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -49,7 +55,12 @@ module gun_test (
     input  wire [8:0]  hpos,
     input  wire [7:0]  vpos,
     output reg         o_hit,
-    output reg  [23:0] o_rgb
+    output reg  [23:0] o_rgb,
+
+    // disparo sobre la imagen (para Analogizer Jr.)
+    output reg         shot,          // pulso de 1 ciclo
+    output reg  [8:0]  shot_x,        // 0..319
+    output reg  [7:0]  shot_y         // 0..239
 );
     import ui_pkg::*;
 
@@ -89,6 +100,10 @@ module gun_test (
     reg [7:0]  mk_y [0:7];
     reg [7:0]  mk_v = 8'd0;
     reg [2:0]  mk_i = 3'd0;
+    reg [8:0]  lk_x = 9'd0;          // ultima posicion valida sobre la imagen
+    reg [7:0]  lk_y = 8'd0;
+    reg [2:0]  lk_age = 3'd7;        // sondeos desde entonces (7: ninguna)
+    initial begin shot = 1'b0; shot_x = 9'd0; shot_y = 8'd0; end
 
     wire signed [18:0] px = px0 - cal_xw;
     wire signed [18:0] py = py0 - cal_yw;
@@ -100,6 +115,7 @@ module gun_test (
 
     always @(posedge clk) begin
         cal_set <= 1'b0;
+        shot <= 1'b0;
         s1 <= 1'b0;
         s2 <= s1;
         if (new_res) begin
@@ -117,6 +133,17 @@ module gun_test (
         if (s2) begin
             trig_q <= trig; a_q <= btn_a; b_q <= btn_b;
             if (btn_a && !a_q) armed <= 1'b1;
+            // posicion valida mas reciente y disparo para Analogizer Jr.
+            if (st == ST_OK && on_scr) begin
+                lk_x <= px[8:0]; lk_y <= py[7:0]; lk_age <= 3'd0;
+            end else if (lk_age != 3'd7) lk_age <= lk_age + 3'd1;
+            if (trig && !trig_q && !armed) begin
+                if (st == ST_OK && on_scr) begin
+                    shot <= 1'b1; shot_x <= px[8:0]; shot_y <= py[7:0];
+                end else if (st == ST_NOLIGHT && lk_age <= 3'd3) begin
+                    shot <= 1'b1; shot_x <= lk_x; shot_y <= lk_y;
+                end
+            end
             if (st == ST_OK && warm == 4'd8) begin
                 if (okc != 16'hFFFF) okc <= okc + 16'd1;
                 if (x_r < minx) minx <= x_r;

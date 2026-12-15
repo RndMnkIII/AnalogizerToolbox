@@ -3,6 +3,44 @@
         "magic": "APF_VER_1",
         "variables": [
             {
+                "name": "Jr. assistant",
+                "id": 10,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "address": "0x20000028",
+                "defaultval": 1,
+                "options": [
+                    {
+                        "value": 1,
+                        "name": "On"
+                    },
+                    {
+                        "value": 0,
+                        "name": "Off"
+                    }
+                ]
+            },
+            {
+                "name": "Jr. language",
+                "id": 11,
+                "type": "list",
+                "enabled": true,
+                "persist": true,
+                "address": "0x2000002C",
+                "defaultval": 0,
+                "options": [
+                    {
+                        "value": 0,
+                        "name": "English"
+                    },
+                    {
+                        "value": 1,
+                        "name": "Spanish"
+                    }
+                ]
+            },
+            {
                 "name": "TV output",
                 "id": 1,
                 "type": "list",

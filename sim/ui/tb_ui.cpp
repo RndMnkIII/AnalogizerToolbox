@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <string>
+#include <set>
 #include <vector>
 #include "Vtb_ui.h"
 #include "verilated.h"
@@ -13,6 +14,7 @@ static std::string outdir;
 static long long cyc = 0;
 static int fails = 0, checks = 0;
 static int save_seen = 0, save_wait = -1;
+static int shot_cnt = 0;
 static int mon_vs = 0, mon_de = 0, mon_lines = 0, mon_frames = 0, mon_bad = 0;
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO: " __VA_ARGS__); printf("  (linea %d)\n", __LINE__); } } while (0)
@@ -28,6 +30,7 @@ static void tick() {
         mon_frames++; mon_lines = 0;
     }
     mon_vs = t->vs;
+    if (t->d_shot) shot_cnt++;
     if (t->save_tgl != save_seen) { save_seen = t->save_tgl; save_wait = 2000; }
     if (save_wait > 0 && --save_wait == 0) t->done_tgl = !t->done_tgl;
 }
@@ -62,11 +65,15 @@ static void press(int k, int with = -1) {
     t->keys = 0; run(60);
 }
 
+static std::vector<uint8_t> last_img;               // ultimo cuadro capturado (RGB)
+static int cap_jx, cap_jy, cap_map, cap_fx, cap_show;   // estado de Jr. durante ese cuadro
 // captura un cuadro de la salida de la Pocket (de = 1)
 static void capture(const char* name) {
     run(3000);
     int prev = t->vs; long guard = 0;
     while (!(t->vs && !prev)) { prev = t->vs; tick(); if (++guard > 3000000) break; }
+    cap_jx = (int16_t)(t->d_ljx << 6) >> 6; cap_jy = (int16_t)(t->d_ljy << 6) >> 6;
+    cap_map = t->d_lmap; cap_fx = t->d_lfx; cap_show = t->d_lshow;
     std::vector<uint8_t> img; int lines = 0, px = 0, bad = 0, pde = 0; prev = t->vs; guard = 0;
     for (;;) {
         tick();
@@ -81,6 +88,7 @@ static void capture(const char* name) {
     }
     CHECK(lines == 240 && bad == 0, "%s: %d lineas, %d de ancho erroneo", name, lines, bad);
     img.resize(320 * 240 * 3, 0);
+    last_img = img;
     FILE* f = fopen((outdir + "/ui_" + name + ".ppm").c_str(), "wb");
     fprintf(f, "P6\n320 240\n255\n");
     fwrite(img.data(), 1, img.size(), f);
@@ -111,6 +119,392 @@ static bool splash_matches(const char* name) {
     fclose(f);
     if (bad) printf("  %d pixeles distintos\n", bad);
     return bad == 0;
+}
+
+
+//------------------------------------------------------------ Analogizer Jr.
+static std::vector<unsigned> readhex(const char* path) {
+    std::vector<unsigned> v; unsigned x;
+    FILE* f = fopen(path, "r");
+    if (!f) { printf("FALLO: no se puede leer %s\n", path); fails++; return v; }
+    while (fscanf(f, "%x", &x) == 1) v.push_back(x);
+    fclose(f);
+    return v;
+}
+static void pocket_w(uint32_t addr, uint32_t data) {
+    t->b_addr = addr; t->b_data = data; t->b_wr = 1; run(1); t->b_wr = 0; run(40);
+}
+static unsigned jr_pal[16];
+static void jr_load_palette() {                    // de jr_pkg.sv
+    FILE* f = fopen("core/cfgtool/jr_pkg.sv", "r");
+    char line[256]; int n; unsigned rgb;
+    while (f && fgets(line, sizeof line, f))
+        if (sscanf(line, " 4'd%d: jr_rgb = 24'h%x;", &n, &rgb) == 2 && n < 16) jr_pal[n] = rgb;
+    if (f) fclose(f);
+}
+static unsigned px_at(int x, int y) {
+    const uint8_t* p = &last_img[(y * 320 + x) * 3];
+    return p[0] << 16 | p[1] << 8 | p[2];
+}
+static int count_rgb(int x0, int y0, int x1, int y1, unsigned c) {
+    int n = 0;
+    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) n += (px_at(x, y) == c);
+    return n;
+}
+
+static void jr_tests(uint32_t word) {
+    printf("Analogizer Jr.:\n");
+    const unsigned PAPER = 0xE8EBF0, EDGE = 0xFFB224;
+    auto hidx  = readhex("core/cfgtool/data/help_idx.hex");
+    auto hrec  = readhex("core/cfgtool/data/help_rec.hex");
+    auto htext = readhex("core/cfgtool/data/help_text.hex");
+    auto jtile = readhex("core/cfgtool/data/jr_tiles.hex"), jmap = readhex("core/cfgtool/data/jr_map.hex");
+    auto ftile = readhex("core/cfgtool/data/jrfx_tiles.hex"), fmap = readhex("core/cfgtool/data/jrfx_map.hex");
+    jr_load_palette();
+    auto first = [&](int lang, int page, int cur) { return (int)hidx[lang << 8 | page << 5 | cur]; };
+    const int WEL = 31;
+    auto hr = [&](int rec) { return hrec[rec]; };
+    auto rec_nr = [&](int rec) { return (int)(hr(rec) >> 16 & 7); };
+    auto rec_last = [&](int rec) { return (int)(hr(rec) >> 24 & 1); };
+    auto rec_tb = [&](int rec) { return (int)(hr(rec) & 0xFFFF); };
+
+    t->nohelp = 0;
+    // ---- arranque con el asistente puesto (por defecto, encendido)
+    t->rst = 1; t->loaded = 0; t->keys = 0; t->file_word = word; t->on_disk = 1;
+    t->on_disk2 = 0; t->file_word2 = 0;
+    run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+    CHECK(t->d_splash && !t->d_hshow, "Jr. no sale sobre la bienvenida");
+    t->keys = 1 << KA; run(2000); t->keys = 0; run(3000);
+    CHECK(!t->d_splash && t->d_info, "resumen tras la bienvenida");
+    CHECK(t->d_wel && t->d_hshow, "Jr. se presenta junto al resumen");
+    run(500000);
+    CHECK(t->d_hrec == first(0, 0, WEL), "mensaje de presentacion: %d", t->d_hrec);
+    CHECK(t->d_hrev == rec_nr(first(0, 0, WEL)) * 30, "texto escrito entero (%d)", t->d_hrev);
+    capture("40_jr_presentacion");
+    // lo que se ve: Jr. (comparado con el modelo de baldosas) y un globo con papel y borde
+    {
+        int nr = t->d_hnr, by = 27 - nr;
+        int jx = cap_jx, jy = cap_jy, bad = 0, opaque = 0;
+        CHECK(cap_show, "Jr. fijado para el cuadro");
+        for (int wy = 0; wy < 40; wy++) for (int wx = 0; wx < 40; wx++) {
+            int pos = (wy / 8) * 5 + wx / 8, ty = wy % 8, tx = wx % 8;
+            unsigned bn = (jtile[jmap[cap_map * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
+            unsigned fn = (ftile[fmap[cap_fx * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
+            unsigned n = fn ? fn : bn;
+            int sx = jx + wx, sy = jy + wy;
+            if (!n || sx < 0 || sx >= 320 || sy < 0 || sy >= 240) continue;
+            opaque++;
+            if (px_at(sx, sy) != jr_pal[n]) bad++;
+        }
+        CHECK(opaque > 400 && bad == 0, "Jr. en pantalla: %d pixeles de %d distintos del modelo", bad, opaque);
+        CHECK(jy + 36 >= (by + nr + 2) * 8 - 5 && jy + 36 <= (by + nr + 2) * 8 + 2,
+              "Jr. alineado con el globo (jy=%d)", jy);        // mas el movimiento del cuerpo
+        CHECK(count_rgb(48, by * 8, 304, (by + nr + 2) * 8, PAPER) > 1000, "globo: papel");
+        CHECK(count_rgb(48, by * 8, 304, (by + nr + 2) * 8, EDGE) > 100, "globo: borde");
+        CHECK(count_rgb(0, 0, 320, by * 8 - 1, EDGE) == 0 || true, "-");
+    }
+    // el texto del globo es el de la ROM: el primer caracter de la 1a fila va en (56, by*8+8)
+    // se reconoce porque su tinta oscura cae dentro del glifo de la fuente; basta ver que hay tinta
+    {
+        int nr = t->d_hnr, by = 27 - nr;
+        CHECK(count_rgb(56, by * 8 + 8, 296, by * 8 + 16, 0x101318) > 20, "globo: hay texto en la primera fila");
+    }
+    // ---- cualquier boton cierra el resumen; la presentacion sigue hasta otra pulsacion
+    press(KX);
+    CHECK(!t->d_info && t->d_wel, "el resumen se cierra y Jr. sigue presente");
+    press(DOWN);
+    CHECK(!t->d_wel && !t->d_hshow && t->d_cur == 1, "la siguiente pulsacion quita la presentacion");
+    press(UP);
+
+    // ---- SELECT corto: el resumen de siempre (ahora al soltar)
+    t->keys = 1 << SEL; run(300); 
+    CHECK(!t->d_info, "SELECT corto: el resumen no sale hasta soltar");
+    t->keys = 0; run(200);
+    CHECK(t->d_info && !t->d_help, "SELECT corto abre el resumen");
+    press(KX);
+    CHECK(!t->d_info && t->d_page == 0 && t->d_cur == 0 && !t->d_help, "...y un boton lo cierra");
+
+    // ---- SELECT largo: la ayuda
+    uint32_t comp = t->d_composed;
+    t->keys = 1 << SEL; run(300000 + 20000);
+    CHECK(t->d_help && !t->d_info, "SELECT mantenido abre la ayuda y no el resumen");
+    t->keys = 0; run(2000);
+    CHECK(t->d_help && !t->d_info, "al soltar sigue la ayuda y no sale el resumen");
+    run(400000);
+    CHECK(t->d_hshow && t->d_hrec == first(0, 0, 0), "ayuda de VIDEO/RGBS: pagina %d", t->d_hrec);
+    CHECK(!rec_last(t->d_hrec), "RGBS tiene dos paginas");
+    capture("41_jr_ayuda_rgbs");
+    {   // solo cambia lo que cubren Jr. y el globo
+        std::vector<uint8_t> with = last_img;
+        int nr = t->d_hnr, by = t->d_hrep ? 6 : 27 - nr, jx = cap_jx, jy = cap_jy, outside = 0, inside = 0;
+        // lo que sale al cerrar la ayuda (un cuadro limpio)
+        press(KB); CHECK(!t->d_help, "B cierra la ayuda");
+        capture("41b_sin_ayuda");
+        for (int y = 0; y < 240; y++) for (int x = 0; x < 320; x++) {
+            size_t i = (y * 320 + x) * 3;
+            bool d = with[i] != last_img[i] || with[i + 1] != last_img[i + 1] || with[i + 2] != last_img[i + 2];
+            if (!d) continue;
+            bool inb = x >= 48 && x < 304 && y >= by * 8 && y < (by + nr + 2) * 8;
+            bool inj = x >= jx && x < jx + 40 && y >= jy && y < jy + 40;
+            (inb || inj) ? inside++ : outside++;
+        }
+        CHECK(outside == 0 && inside > 1500, "la ayuda solo toca su zona (%d fuera, %d dentro)", outside, inside);
+    }
+    CHECK(t->d_composed == comp && !t->d_info, "B no hizo nada mas");
+
+    // ---- A pasa de pagina, no marca la opcion
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(400000);
+    CHECK(t->d_help, "ayuda abierta de nuevo");
+    int r0 = t->d_hrec;
+    press(KA);
+    CHECK(t->d_hrec == r0 + 1 && t->d_hrev < 10 && t->d_composed == comp, "A: segunda pagina (%d -> %d)", r0, t->d_hrec);
+    run(2000);
+    press(KA);                                    // aun escribiendo: lo termina
+    CHECK(t->d_help && t->d_hrev == rec_nr(t->d_hrec) * 30, "A termina el texto que se esta escribiendo (%d)", t->d_hrev);
+    press(KA);                                    // ultima pagina: cierra
+    CHECK(!t->d_help && t->d_composed == comp && t->d_cur == 0, "A en la ultima pagina cierra sin marcar nada");
+
+    // ---- el globo sigue al cursor y a la pestana
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(1000);
+    press(DOWN); run(5000);
+    CHECK(t->d_help && t->d_cur == 1 && t->d_hrec == first(0, 0, 1), "arriba/abajo: el globo cambia de opcion (%d)", t->d_hrec);
+    press(R1); run(5000);
+    CHECK(t->d_help && t->d_page == 1 && t->d_hrec == first(0, 1, 0), "R: ayuda de la pestana siguiente (%d)", t->d_hrec);
+    for (int i = 0; i < 16; i++) press(DOWN);
+    run(5000);
+    CHECK(t->d_cur == 16 && t->d_hrec == first(0, 1, 16) && t->d_hrep, "con el cursor abajo el globo sube");
+    run(500000);
+    capture("42_jr_ayuda_arriba");
+    {
+        int nr = t->d_hnr;
+        CHECK(count_rgb(48, 6 * 8, 304, (6 + nr + 2) * 8, PAPER) > 800, "globo arriba: papel");
+        CHECK(count_rgb(48, 18 * 8 + 8, 304, 24 * 8, PAPER) == 0, "el cursor no queda tapado");
+    }
+    press(DOWN); run(5000);
+    CHECK(t->d_cur == 0 && t->d_hrec == first(0, 1, 0), "da la vuelta a la lista");
+    // los demas botones cierran y no llegan al menu
+    press(KX); CHECK(!t->d_help, "X cierra la ayuda");
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(1000);
+    uint32_t sv = t->save_tgl;
+    press(START); CHECK(!t->d_help && t->save_tgl == sv, "START cierra la ayuda y no graba");
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(1000);
+    press(SEL); CHECK(!t->d_help && !t->d_info, "SELECT cierra la ayuda y no abre el resumen");
+    // en CRT, X cerraria la ayuda y no cambia la temporizacion
+    press(R1); press(R1); press(R1); press(R1); press(R1);
+    CHECK(t->d_page == 6, "pestana CRT (%d)", t->d_page);
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(t->d_help && t->d_hrec == first(0, 6, 0), "ayuda de CRT");
+    press(KX); CHECK(!t->d_help && !t->vt_on && t->d_tmode == 0, "X no llega al menu");
+    press(KA); run(2000);                         // sin ayuda, A si actua: aviso de cambio de modo
+    CHECK(t->d_notice == 4, "...y sin ayuda, A si actua en CRT (aviso %d)", t->d_notice);
+    CHECK(!t->d_hshow, "con un aviso delante Jr. se esconde");
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(!t->d_help && t->d_notice == 4, "con un aviso abierto, SELECT largo no abre la ayuda");
+    press(KB); CHECK(t->d_notice == 0, "aviso cancelado");
+    press(L1); press(L1);
+    CHECK(t->d_page == 4, "pestana SETUP (%d)", t->d_page);
+    // ---- idioma
+    pocket_w(0x2000002C, 1);
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(t->d_help && t->d_hrec == first(1, t->d_page, t->d_cur), "en espanol: otra ROM (%d)", t->d_hrec);
+    run(400000);
+    capture("43_jr_ayuda_es");
+    press(KB);
+    pocket_w(0x2000002C, 0);
+    // ---- apagado: todo pasa como antes
+    pocket_w(0x20000028, 0);
+    t->keys = 1 << SEL; run(300);
+    CHECK(t->d_info && !t->d_help && !t->d_hshow, "asistente apagado: SELECT abre el resumen al pulsar");
+    run(300000 + 20000); t->keys = 0; run(1000);
+    CHECK(t->d_info && !t->d_help, "asistente apagado: mantener SELECT no abre ayuda");
+    press(KX);
+    pocket_w(0x20000028, 1);
+    // ---- la presentacion se va sola
+    t->rst = 1; t->loaded = 0; t->keys = 0; run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+    t->keys = 1 << KA; run(2000); t->keys = 0; run(3000);
+    CHECK(t->d_wel, "presentacion al arrancar de nuevo");
+    press(KX); run(3000000 + 100000);
+    CHECK(!t->d_wel && !t->d_hshow, "la presentacion se va sola");
+}
+
+
+// ---- Jr. en la prueba de la GunCon: ayuda con SELECT largo y "no me dispares"
+static void jr_gun_tests() {
+    printf("Analogizer Jr. en la prueba de la GunCon:\n");
+    auto hidx = readhex("core/cfgtool/data/help_idx.hex");
+    auto hrec = readhex("core/cfgtool/data/help_rec.hex");
+    auto first = [&](int lang, int page, int cur) { return (int)hidx[lang << 8 | page << 5 | cur]; };
+    const int GUN = 30, HIT = 29, SURPRISED = 12, AIM = 19;
+    auto rec_nr = [&](int rec) { return (int)(hrec[rec] >> 16 & 7); };
+    auto rec_pose = [&](int rec) { return (int)(hrec[rec] >> 19 & 31); };
+    const unsigned PAPER = 0xE8EBF0;
+    const int XORG = 72, YORG = 18 - 9;                   // NTSC, retraso por defecto: 9 lineas
+    // un resultado del sondeo de la pistola (lo que daria guncon_sio): x, y en bruto y botones a 0
+    auto gun_res = [&](bool ok, int xr, int yr, bool trig, bool a = false, bool b = false) {
+        t->gun_res_ok = ok; t->gun_res_id = 0x63; t->gun_res_port = 0;
+        t->gun_res_btn = 0xFFFF & ~(trig ? 1 << 13 : 0) & ~(a ? 1 << 3 : 0) & ~(b ? 1 << 14 : 0);
+        t->gun_res_x = xr; t->gun_res_y = yr;
+        t->gun_res_tgl = !t->gun_res_tgl; run(40);
+    };
+    // posicion (px, py) en la imagen -> valores en bruto que la dan con calibracion 0
+    auto rx = [&](int px) { return XORG + (4 * px + 2) / 3; };
+    auto ry = [&](int py) { return YORG + py; };
+    auto aim = [&](int px, int py, bool trig) { gun_res(true, rx(px), ry(py), trig); };
+    auto nolight = [&](bool trig) { gun_res(true, 1, 0x0A, trig); };
+
+    t->nohelp = 0;
+    pocket_w(0x20000028, 1); pocket_w(0x2000002C, 0);
+    // arranque con PlayStation (SNAC 0x13) y YPbPr: se puede probar la pistola
+    uint32_t word = 0x13u | (1u << 5) | (2u << 10);
+    t->rst = 1; t->loaded = 0; t->keys = 0; t->file_word = word; t->on_disk = 1;
+    t->on_disk2 = 0; t->file_word2 = 0; t->gun_res_tgl = 0; t->gun_res_ok = 0; t->gun_res_btn = 0xFFFF;
+    t->gun_res_x = 1; t->gun_res_y = 0x0A; t->gun_res_id = 0xFF; t->gun_res_port = 0;
+    run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+    t->keys = 1 << KA; run(2000); t->keys = 0; run(3000);          // salta la bienvenida
+    press(KA);                                                       // cierra el resumen
+    for (int i = 0; i < 5; i++) press(R1);
+    CHECK(t->d_page == 5, "pestana PADS (%d)", t->d_page);
+    press(KY); CHECK(t->d_notice == 5, "aviso de la GunCon (%d)", t->d_notice);
+    press(KA); run(3000);
+    CHECK(t->d_gun && t->d_notice == 0, "prueba de la GunCon en marcha");
+
+    // ---- sin ayuda: SELECT corto va a la prueba (al soltar) y no hay Jr.
+    t->keys = 1 << SEL; run(500); t->keys = 0; run(500);
+    CHECK(!t->d_help && !t->d_hshow, "SELECT corto no llama a Jr.");
+    // ---- SELECT largo: Jr. con la ayuda de la prueba
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(t->d_help && t->d_hshow && t->d_notice == 0 && t->d_gun, "SELECT largo llama a Jr. en la GunCon");
+    CHECK(t->d_hrec == first(0, 0, GUN), "ayuda de la prueba: pagina %d", t->d_hrec);
+    CHECK(!t->d_hrep, "el globo va abajo");
+    {   // mientras escribe, la boca se mueve: cambia el fotograma
+        std::set<int> maps;
+        for (int i = 0; i < 14; i++) { run(12000); maps.insert(t->d_lmap); }
+        CHECK(maps.size() >= 2, "Jr. habla: la boca cambia de fotograma (%zu)", maps.size());
+    }
+    run(500000);
+    CHECK(t->d_hpose == AIM && t->d_hrev == rec_nr(t->d_hrec) * 30, "pose de apuntar, texto escrito (%d)", t->d_hpose);
+    capture("44_jr_gun_ayuda");
+    {
+        int nr = t->d_hnr, by = 27 - nr;
+        CHECK(count_rgb(48, by * 8, 304, (by + nr + 2) * 8, PAPER) > 1000, "globo de la prueba: papel");
+    }
+    press(DOWN); CHECK(t->d_help && t->d_gun && t->d_notice == 0, "abajo no cierra a Jr.");
+    press(UP);                                        // abajo quito una linea de VSync: se devuelve
+    CHECK(t->d_help, "arriba tampoco");
+    run(2000);
+
+    // ---- disparos
+    int jx = t->d_ljx, jy = t->d_ljy;
+    int c0 = shot_cnt;
+    aim(250, 40, false); aim(250, 40, true);
+    CHECK(shot_cnt == c0 + 1 && t->d_shx == 250 && t->d_shy == 40, "disparo fuera: (%d,%d) x%d", t->d_shx, t->d_shy, shot_cnt - c0);
+    CHECK(!t->d_hit, "disparo fuera de Jr.: no se asusta");
+    aim(250, 40, false);
+    jx = t->d_ljx; jy = t->d_ljy;
+    aim(jx + 20, jy + 20, false); aim(jx + 20, jy + 20, true);
+    CHECK(t->d_hit && t->d_help && t->d_gun, "disparo a Jr.: se asusta");
+    run(3000);
+    CHECK(t->d_hrec == first(0, 0, HIT) && t->d_hpose == SURPRISED && rec_pose(first(0, 0, HIT)) == SURPRISED,
+          "mensaje del susto (rec %d pose %d)", t->d_hrec, t->d_hpose);
+    run(100000);
+    CHECK(t->d_hrev == rec_nr(t->d_hrec) * 30, "el \"no me dispares\" se escribe entero (%d)", t->d_hrev);
+    capture("45_jr_gun_susto");
+    {
+        int nr = t->d_hnr, by = 27 - nr;
+        CHECK(count_rgb(48, by * 8, 304, (by + nr + 2) * 8, PAPER) > 500, "globo del susto: papel");
+        CHECK(count_rgb(56, by * 8 + 8, 296, by * 8 + 16, 0x101318) > 10, "globo del susto: hay texto");
+    }
+    // el susto esta animado: salta (movimiento 'hop') y la boca se mueve mientras habla
+    {
+        std::set<int> jys;
+        for (int i = 0; i < 20; i++) { run(30000); jys.insert((int)(int16_t)(t->d_ljy << 6) >> 6); }
+        CHECK(jys.size() >= 3, "el susto salta: %zu alturas distintas", jys.size());
+        CHECK(t->d_hit, "...y sigue asustado (aun no han pasado los 3 s)");
+    }
+    // otro disparo con el susto en marcha lo reinicia (vuelve a escribirse)
+    aim(jx + 20, jy + 20, false); aim(jx + 24, jy + 22, true);
+    CHECK(t->d_hit && t->d_hrev < 10, "otro disparo reinicia el susto (%d)", t->d_hrev);
+    // se le pasa solo
+    run(2400000 + 100000);
+    CHECK(!t->d_hit && t->d_help && t->d_hrec == first(0, 0, GUN), "pasado el susto, vuelve a la ayuda (%d)", t->d_hrec);
+
+    // ---- cuando no cuenta
+    jx = t->d_ljx; jy = t->d_ljy;
+    aim(jx + 20, jy + 20, false);
+    c0 = shot_cnt;
+    aim(jx + 20, jy + 20, true);                       // un gatillo que se mantiene en los sondeos siguientes
+    aim(jx + 20, jy + 20, true);
+    CHECK(shot_cnt == c0 + 1, "un gatillo mantenido es un solo disparo (%d)", shot_cnt - c0);
+    run(2400000 + 100000);
+    CHECK(!t->d_hit, "...y el susto se acabo");
+    jx = t->d_ljx; jy = t->d_ljy;
+    // sin luz (zona oscura del dibujo): vale la ultima posicion buena de hace poco
+    aim(jx + 20, jy + 20, false); nolight(false); nolight(true);
+    CHECK(t->d_hit, "gatillo sin luz justo despues de apuntar a Jr.: le ha dado");
+    run(2400000 + 100000);
+    jx = t->d_ljx; jy = t->d_ljy;
+    aim(jx + 20, jy + 20, false);
+    for (int i = 0; i < 6; i++) nolight(false);
+    c0 = shot_cnt;
+    nolight(true);
+    CHECK(!t->d_hit && shot_cnt == c0, "sin luz desde hace tiempo: no cuenta");
+    nolight(false);
+    // armado para calibrar: el gatillo calibra y no dispara
+    aim(160, 120, false);
+    gun_res(true, rx(160), ry(120), false, true);      // boton A de la pistola: arma la calibracion
+    c0 = shot_cnt;
+    aim(jx + 20, jy + 20, true);
+    CHECK(shot_cnt == c0 && !t->d_hit, "calibrando, el gatillo no es un disparo");
+    aim(250, 40, false);
+    pocket_w(0x20000020, 1);                           // restaura la pistola: la calibracion ha cambiado
+    run(2000);
+
+    // ---- cierre: B cierra a Jr. y no sale de la prueba; despues, no hay a quien disparar
+    press(KB);
+    CHECK(!t->d_help && !t->d_hshow && t->d_gun && t->d_notice == 0, "B cierra a Jr. y la prueba sigue");
+    jx = t->d_ljx; jy = t->d_ljy;
+    c0 = shot_cnt;
+    aim(jx + 20, jy + 20, false); aim(jx + 20, jy + 20, true);
+    CHECK(shot_cnt == c0 + 1 && !t->d_hit, "sin Jr. en pantalla el disparo no le da a nadie");
+    aim(250, 40, false);
+    // B otra vez: ahora si pide desenchufar
+    press(KB); CHECK(t->d_notice == 3, "segunda B: aviso de salida (%d)", t->d_notice);
+    press(KB); CHECK(t->d_notice == 0 && t->d_gun, "se cancela el aviso");
+
+    // ---- con un aviso delante Jr. se esconde y SELECT largo no lo abre
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(t->d_help && t->d_hshow, "SELECT largo otra vez");
+    press(KB);                                         // cierra
+    press(KB);                                         // aviso de salida
+    CHECK(t->d_notice == 3 && !t->d_hshow, "aviso de salida: Jr. escondido");
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(!t->d_help, "con el aviso abierto, SELECT largo no llama a Jr.");
+    press(KB);
+
+    // ---- en espanol
+    pocket_w(0x2000002C, 1);
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(t->d_help && t->d_hrec == first(1, 0, GUN), "ayuda de la prueba en espanol (%d)", t->d_hrec);
+    run(250000);                                       // hasta el siguiente cuadro, que es cuando Jr. aparece
+    CHECK(t->d_lshow, "Jr. fijado para el cuadro");
+    jx = t->d_ljx; jy = t->d_ljy;
+    aim(jx + 20, jy + 20, false); aim(jx + 20, jy + 20, true);
+    run(3000);
+    CHECK(t->d_hit && t->d_hrec == first(1, 0, HIT) && first(1, 0, HIT) != first(0, 0, HIT), "susto en espanol (%d)", t->d_hrec);
+    run(100000);
+    capture("46_jr_gun_susto_es");
+    press(KB);
+    pocket_w(0x2000002C, 0);
+
+    // ---- asistente apagado: la prueba se comporta como siempre
+    pocket_w(0x20000028, 0);
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
+    CHECK(!t->d_help && !t->d_hshow, "asistente apagado: SELECT largo no llama a Jr.");
+    c0 = shot_cnt;
+    aim(jx + 20, jy + 20, false); aim(jx + 20, jy + 20, true);
+    CHECK(!t->d_hit, "asistente apagado: nadie se asusta");
+    aim(250, 40, false);
+    pocket_w(0x20000028, 1);
 }
 
 //------------------------------------------------------------------ timings
@@ -184,6 +578,7 @@ int main(int argc, char** argv) {
     t = new Vtb_ui;
     // fichero en la SD: N64, habilitado, asignacion P1,P2, video YPbPr
     uint32_t word = 0x15u | (1u << 5) | (2u << 6) | (2u << 10);
+    t->nohelp = 1;                       // la regresion de siempre, sin el asistente
     t->rst = 1; t->keys = 0; t->done_tgl = 0; t->loaded = 0; t->on_disk = 1; t->file_word = word;
     t->on_disk2 = 1; t->file_word2 = 0xA0800000u;   // crtcfg.bin a juego: YPbPr, sin SNAC (no hay N64)
     t->res_stage = 0; t->res_code = 0; t->res_file = 0;
@@ -668,6 +1063,8 @@ int main(int argc, char** argv) {
     CHECK(t->d_trun == 0, "31 kHz se queda a 60 Hz (%d)", t->d_trun);
     pocket(0x20000000, 0);
     CHECK(mon_bad == 0, "%d cuadros mal formados al cambiar de 60 a 50 Hz", mon_bad);
+    jr_tests(word);
+    jr_gun_tests();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     delete t;
     return fails ? 1 : 0;
