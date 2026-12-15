@@ -25,13 +25,16 @@ Contents:
 [testing video](#testing-video-crt) ·
 [G-Con45 light gun](#testing-the-g-con45-light-gun-guncon) ·
 [Analogizer Jr.](#analogizer-jr-help-assistant) ·
+[what's new](#whats-new) ·
 [troubleshooting](#troubleshooting) ·
 [for developers](#for-developers)
 
 ## Installation
 
-1. You need the core package (the `release/` folder; see
-   [building and packaging](#building-and-packaging) to generate it).
+1. Download `RndMnkIII.AnalogizerToolbox.zip` from the
+   [latest release](https://github.com/RndMnkIII/AnalogizerToolbox/releases/latest) and unzip it
+   (or generate the `release/` folder yourself: see
+   [building and packaging](#building-and-packaging)).
 2. Copy its contents (`Assets`, `Cores`, `Platforms`) to the root of the SD card.
    Check that `/Assets/analogizer/common/` and `/Assets/jtpatreon/common/` exist:
    the files are written there. If you copy by hand and they are missing, create
@@ -329,6 +332,27 @@ part of `analogizer.bin`: the Pocket stores them for this core.
   menu before leaving.
 - While the menu is open, the Toolbox ignores the buttons.
 
+## What's new
+
+**1.0.2** (2026-12-15)
+- **Analogizer Jr.**, a help assistant inside the core ([how it works](#analogizer-jr-help-assistant)):
+  hold SELECT about 1 second on any tab and he explains the option under the cursor in a
+  speech bubble; he introduces himself after the start-up summary.
+- In the G-Con45 test he can be called too, and if you shoot him he says *Don't shoot me!*
+- Two new Pocket menu options: **Jr. assistant** (On/Off, On by default) and **Jr. language**
+  (English/Spanish, English by default). With the assistant Off the Toolbox behaves as before.
+- A short SELECT opens the summary when you release the button (it used to open on press).
+- The font has the Spanish accents and the inverted marks ¿ ¡.
+
+**1.0.1** (2026-12-14)
+- The fixed 31 kHz notes on VIDEO and CRT show only when a 31 kHz mode is highlighted, picked
+  or being output.
+- A **VIDEO MODE CHANGE** window appears when a mode moves the SOG switch or goes between
+  15 and 31 kHz. On CRT it asks before applying and replaces the second press of A; on VIDEO,
+  JT, time-out and leaving the tab it is a reminder.
+
+**1.0.0**: first release.
+
 ## Troubleshooting
 
 | What you see | What is going on | What to do |
@@ -422,7 +446,7 @@ No local Quartus needed: `.github/workflows/build.yml` compiles and packages the
 Quartus in a Docker container on every push to `main` (changes to `.md` files aside), on pull
 requests, or by hand from the *Actions* tab. Download the `AnalogizerToolbox-sd` artifact of
 the run; inside it is the `.zip` to unzip at the root of the SD card. Pushing a tag such as
-`v0.1.0` also publishes that `.zip` as a release. The run fails if timing is not met.
+`v1.0.2` also publishes that `.zip` as a release. The run fails if timing is not met.
 
 ### Layout
 

@@ -25,12 +25,15 @@ Contenido:
 [probar vídeo](#probar-vídeo-crt) ·
 [pistola G-Con45](#probar-la-pistola-g-con45-guncon) ·
 [Analogizer Jr.](#analogizer-jr-asistente-de-ayuda) ·
+[novedades](#novedades) ·
 [problemas frecuentes](#problemas-frecuentes) ·
 [para desarrolladores](#para-desarrolladores)
 
 ## Instalación
 
-1. Necesitas el paquete del core (la carpeta `release/`; cómo generarlo está en
+1. Descarga `RndMnkIII.AnalogizerToolbox.zip` de la
+   [última release](https://github.com/RndMnkIII/AnalogizerToolbox/releases/latest) y descomprímelo
+   (o genera tú la carpeta `release/`: mira
    [compilar y empaquetar](#compilar-y-empaquetar)).
 2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
    Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
@@ -332,6 +335,28 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
   abrir el menú antes de salir.
 - Con el menú abierto, Toolbox ignora los botones.
 
+## Novedades
+
+**1.0.2** (15/12/2026)
+- **Analogizer Jr.**, un asistente de ayuda dentro del core ([cómo funciona](#analogizer-jr-asistente-de-ayuda)):
+  mantén SELECT cerca de 1 segundo en cualquier pestaña y te explica la opción bajo el
+  cursor en un globo de texto; se presenta tras el resumen del arranque.
+- En la prueba de la G-Con45 también se le puede llamar, y si le disparas dice *¡No me dispares!*
+- Dos ajustes nuevos en el menú de la Pocket: **Jr. assistant** (On/Off, por defecto On) y
+  **Jr. language** (English/Spanish, por defecto English). Con el asistente en Off, Toolbox
+  se comporta como antes.
+- SELECT corto abre el resumen al soltar el botón (antes lo abría al pulsarlo).
+- La tipografía tiene los acentos del español y los signos ¿ ¡.
+
+**1.0.1** (14/12/2026)
+- Los avisos fijos de 31 kHz en VIDEO y CRT solo salen cuando hay un modo de 31 kHz
+  resaltado, elegido o en salida.
+- Sale una ventana **VIDEO MODE CHANGE** cuando un modo mueve el interruptor SOG o pasa de
+  15 a 31 kHz o al revés. En CRT pregunta antes de aplicarlo y sustituye a la segunda
+  pulsación de A; en VIDEO, JT, al agotarse el tiempo y al salir de la pestaña es un recordatorio.
+
+**1.0.0**: primera versión.
+
 ## Problemas frecuentes
 
 | Lo que ves | Qué pasa | Qué hacer |
@@ -424,7 +449,7 @@ No hace falta Quartus en tu equipo: `.github/workflows/build.yml` compila y empa
 con Quartus en un contenedor Docker en cada subida a `main` (salvo cambios en ficheros `.md`),
 en cada pull request o a mano desde la pestaña *Actions*. Descarga el artefacto
 `AnalogizerToolbox-sd` de la ejecución; dentro está el `.zip` que se descomprime en la raíz de
-la SD. Al subir una etiqueta como `v0.1.0` se publica además ese `.zip` como release. La
+la SD. Al subir una etiqueta como `v1.0.2` se publica además ese `.zip` como release. La
 ejecución falla si no se cumplen los tiempos.
 
 ### Estructura
