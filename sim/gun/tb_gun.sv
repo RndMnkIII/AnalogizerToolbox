@@ -54,6 +54,7 @@ module tb_gun;
         .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
         .opt_vs_ntsc(opt_vs_ntsc), .opt_vs_pal(opt_vs_pal), .opt_cal_x(opt_cal_x),
         .opt_cal_y(opt_cal_y), .opt_light(opt_light),
+        .opt_help(1'b0), .opt_hlang(1'b0),
         .req_tgl(req_tgl), .req_idx(req_idx), .req_data(req_data),
         .rgb(rgb), .de(de), .hs(hs), .vs(vs),
         .an_rgb(an_rgb), .an_hs(), .an_vs(), .an_hblank(), .an_vblank(),

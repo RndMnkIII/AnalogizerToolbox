@@ -496,6 +496,7 @@ wire        opt_sync, req_tgl;
 wire [3:0]  opt_vs_ntsc, opt_vs_pal, req_idx;
 wire signed [8:0] opt_cal_x, opt_cal_y;
 wire [7:0]  opt_light;
+wire        opt_help, opt_hlang;
 wire [31:0] req_data;
 
 opt_regs u_opt (
@@ -515,7 +516,9 @@ opt_regs u_opt (
     .vs_pal         ( opt_vs_pal ),
     .cal_x          ( opt_cal_x ),
     .cal_y          ( opt_cal_y ),
-    .light          ( opt_light )
+    .light          ( opt_light ),
+    .help_on        ( opt_help ),
+    .help_lang      ( opt_hlang )
 );
 
 // resto de mandos de la Pocket / Dock (PADS)
@@ -605,6 +608,8 @@ ui_top u_ui (
     .opt_cal_x    ( opt_cal_x ),
     .opt_cal_y    ( opt_cal_y ),
     .opt_light    ( opt_light ),
+    .opt_help     ( opt_help ),
+    .opt_hlang    ( opt_hlang ),
     .req_tgl      ( req_tgl ),
     .req_idx      ( req_idx ),
     .req_data     ( req_data ),

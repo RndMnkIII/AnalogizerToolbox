@@ -29,12 +29,13 @@ sed -i "s/SPLASH_FRAMES = 8'd150/SPLASH_FRAMES = 8'd0/" core/cfgtool/ui_top.sv
 verilator --binary --timing -j 2 -O3 --x-assign fast --x-initial fast \
     -Wno-fatal -Wno-WIDTH -Wno-CASEINCOMPLETE -Wno-TIMESCALEMOD -Wno-PINMISSING \
     --top-module tb_core -o tbv \
-    core/cfgtool/ui_pkg.sv core/cfgtool/jt_pkg.sv \
+    core/cfgtool/ui_pkg.sv core/cfgtool/jt_pkg.sv core/cfgtool/jr_pkg.sv core/cfgtool/help_pkg.sv \
     "$ROOT/sim/tb_core.sv" "$ROOT/sim/stubs.sv" "$ROOT/sim/n64_pad_model.sv" \
     apf/io_bridge_peripheral.v apf/common.v core/core_bridge_cmd.v core/core_top.v \
     core/cfgtool/cfg_file.sv core/cfgtool/menu_ctrl.sv core/cfgtool/ui_view.sv \
     core/cfgtool/ui_top.sv core/cfgtool/text_layer.sv core/cfgtool/video_timing.sv core/cfgtool/gun_test.sv core/cfgtool/opt_regs.sv \
-    core/cfgtool/test_pattern.sv core/cfgtool/splash_layer.sv core/n64/*.sv \
+    core/cfgtool/test_pattern.sv core/cfgtool/splash_layer.sv \
+    core/cfgtool/assist_top.sv core/cfgtool/help_ctrl.sv core/cfgtool/jr_anim.sv core/cfgtool/jr_layer.sv core/cfgtool/bubble_layer.sv core/n64/*.sv \
     analogizer/openFPGA_Pocket_Analogizer.v > build.log 2>&1 || { grep -m20 -i error build.log; exit 1; }
 ./obj_dir/tbv ${SIM_ARGS:-}
 rm -rf "$TMP"

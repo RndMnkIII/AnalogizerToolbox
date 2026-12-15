@@ -148,7 +148,11 @@ MINI = {
 # ------------------------------------------------------------- caracteres
 CHARS = [None] * 256
 NAMES = {}
-_free = list(range(0x01, 0x20)) + [0x7F] + list(range(0x80, 0x100))
+# letras con acento y signos de apertura (solo las usa el globo de Jr.): codigos fijos
+ACCENT_CODES = {"\u00e1": 0xF0, "\u00e9": 0xF1, "\u00ed": 0xF2, "\u00f3": 0xF3, "\u00fa": 0xF4,
+                "\u00f1": 0xF5, "\u00fc": 0xF6, "\u00bf": 0xF7, "\u00a1": 0xF8}
+_free = [c for c in list(range(0x01, 0x20)) + [0x7F] + list(range(0x80, 0x100))
+         if c not in ACCENT_CODES.values()]
 
 
 def add(name, tiles):
@@ -165,6 +169,8 @@ def build_charset():
     CHARS[0] = [[0] * 8 for _ in range(8)]
     for c in range(0x20, 0x7F):
         CHARS[c] = font_glyph(chr(c))
+    for ch, code in ACCENT_CODES.items():
+        CHARS[code] = font_glyph(ch)
 
     # marco fino de esquinas redondeadas (linea por el centro del caracter)
     def frame(name, seg):
@@ -774,7 +780,7 @@ def write_package():
             lines.append(f"    localparam [7:0] CH_{name}{suffix} = 8'h{c:02X};")
     # ajustes del menu de la Pocket (opt_regs.sv): direccion = 0x20000000 + 4*indice
     for n, name in enumerate(("TV", "STD", "SYNC", "VS_NTSC", "VS_PAL", "CAL_X", "CAL_Y",
-                              "LIGHT", "RESET", "CAL")):   # CAL: X e Y a la vez (interno)
+                              "LIGHT", "RESET", "CAL", "HELP", "HLANG")):   # CAL: X e Y a la vez (interno)
         lines.append(f"    localparam [3:0] OPT_{name} = 4'd{n};")
     r, gr, b = (v >> 2 for v in PAPER)   # fondo de la prueba tal como sale de la paleta
     lines.append(f"    localparam [17:0] PAPER666 = 18'h{r << 12 | gr << 6 | b:05X};")

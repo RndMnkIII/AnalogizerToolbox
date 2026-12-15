@@ -134,6 +134,8 @@ package ui_pkg;
     localparam [3:0] OPT_LIGHT = 4'd7;
     localparam [3:0] OPT_RESET = 4'd8;
     localparam [3:0] OPT_CAL = 4'd9;
+    localparam [3:0] OPT_HELP = 4'd10;
+    localparam [3:0] OPT_HLANG = 4'd11;
     localparam [17:0] PAPER666 = 18'h32CF5;
     localparam [4:0] INFO_EN = 5'd9;
     localparam [4:0] INFO_VIDEO = 5'd10;

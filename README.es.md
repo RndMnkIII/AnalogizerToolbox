@@ -24,12 +24,16 @@ Contenido:
 [probar mandos](#probar-mandos-pads) ·
 [probar vídeo](#probar-vídeo-crt) ·
 [pistola G-Con45](#probar-la-pistola-g-con45-guncon) ·
+[Analogizer Jr.](#analogizer-jr-asistente-de-ayuda) ·
+[novedades](#novedades) ·
 [problemas frecuentes](#problemas-frecuentes) ·
 [para desarrolladores](#para-desarrolladores)
 
 ## Instalación
 
-1. Necesitas el paquete del core (la carpeta `release/`; cómo generarlo está en
+1. Descarga `RndMnkIII.AnalogizerToolbox.zip` de la
+   [última release](https://github.com/RndMnkIII/AnalogizerToolbox/releases/latest) y descomprímelo
+   (o genera tú la carpeta `release/`: mira
    [compilar y empaquetar](#compilar-y-empaquetar)).
 2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
    Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
@@ -87,7 +91,7 @@ que estás editando: si tienes cambios pendientes, lo avisa abajo.
 | Izquierda/Derecha, L, R | Cambiar de pestaña |
 | Arriba/Abajo | Mover el cursor |
 | A | Marcar la opción (en SETUP, conmutar ON/OFF) |
-| SELECT | Ver lo que hay guardado |
+| SELECT | Ver lo que hay guardado (mantenido ~1 s: [Jr. explica la opción](#analogizer-jr-asistente-de-ayuda)) |
 | **START** | **Grabar los cambios** |
 | Analogue → Quit | Salir |
 
@@ -277,6 +281,35 @@ Cosas a tener en cuenta:
 - `HS XNOR VS` es la opción por defecto, la que usa el core PlayStation.
   `COMPOSITE` está para experimentar.
 
+## Analogizer Jr. (asistente de ayuda)
+
+Jr. es la mascota en pixel art de la guía de Analogizer, ahora dentro del core. Se
+dibuja encima del menú, con un globo de texto para cada mensaje, en la pantalla de
+la Pocket y en la salida analógica del Analogizer.
+
+| Qué | Cómo |
+|---|---|
+| Conocerlo | Tras el resumen del arranque, un globo dice qué pulsar. Cualquier botón lo quita; si no haces nada se va solo a los 6 s de cerrar el resumen. Solo sale una vez cada vez que arranca el core |
+| Ayuda de la opción bajo el cursor | **Mantén SELECT cerca de 1 segundo** en cualquier pestaña |
+| Resumen (como antes) | Pulsa SELECT brevemente. Ahora se abre al soltar el botón |
+| Con él abierto | Arriba/Abajo, Izquierda/Derecha, L y R siguen moviendo el cursor o la pestaña y el globo los sigue. **A** enseña el resto del texto, luego la página siguiente y lo cierra en la última. B, X, Y, START y SELECT lo cierran y no hacen nada más |
+| Apagarlo | Menú de la Pocket: **Jr. assistant** en Off. Con Off, Toolbox se comporta exactamente como antes |
+| Idioma | Menú de la Pocket: **Jr. language**, English o Spanish |
+
+- No sale sobre la pantalla de bienvenida, un aviso, las cartas de ajuste ni la
+  prueba de mandos. Sí sale en las pestañas y en la prueba de la GunCon.
+- Los textos solo dicen lo que dicen este README y las pantallas. Donde algo es una
+  suposición (por ejemplo, el interruptor A/B del adaptador de Nintendo 64), el
+  texto lo dice.
+- **Prueba de la GunCon:** mantén SELECT y Jr. explica los controles de la prueba.
+  Dispárale con la pistola: pone cara de sorpresa y dice *¡No me dispares!* durante
+  3 segundos. Cuenta como acierto si el disparo cae en su cuerpo (con 2 píxeles de
+  margen). Si la pistola no ve luz porque apuntas a una parte oscura de su dibujo,
+  se usa la última buena posición de las lecturas anteriores. Mientras está
+  abierto, A, B, X, Y, START y SELECT del mando lo cierran en vez de actuar
+  (Arriba/Abajo siguen cambiando las líneas de VSync); los botones de la pistola
+  funcionan como siempre. **Sin probar con una pistola real.**
+
 ## Ajustes en el menú de la Pocket
 
 En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
@@ -291,6 +324,8 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 | Gun calibration X / Y | -128 a 128 píxeles | 0 |
 | Gun screen light | 64 a 255 (gris del fondo de la prueba) | 204 |
 | Gun: restore defaults | devuelve a fábrica todo lo de la pistola | |
+| Jr. assistant | On, Off | On |
+| Jr. language | English, Spanish | English |
 
 - **TV output** es la frecuencia a la que sale Toolbox por el Analogizer.
   En Auto va a 60 Hz, salvo con Y/C PAL, que va a 50 Hz (PAL 288p). Con Y/C NTSC
@@ -299,6 +334,28 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
   menú. **Sin comprobar en la consola:** que la Pocket lo guarde si no llegas a
   abrir el menú antes de salir.
 - Con el menú abierto, Toolbox ignora los botones.
+
+## Novedades
+
+**1.0.2** (15/12/2026)
+- **Analogizer Jr.**, un asistente de ayuda dentro del core ([cómo funciona](#analogizer-jr-asistente-de-ayuda)):
+  mantén SELECT cerca de 1 segundo en cualquier pestaña y te explica la opción bajo el
+  cursor en un globo de texto; se presenta tras el resumen del arranque.
+- En la prueba de la G-Con45 también se le puede llamar, y si le disparas dice *¡No me dispares!*
+- Dos ajustes nuevos en el menú de la Pocket: **Jr. assistant** (On/Off, por defecto On) y
+  **Jr. language** (English/Spanish, por defecto English). Con el asistente en Off, Toolbox
+  se comporta como antes.
+- SELECT corto abre el resumen al soltar el botón (antes lo abría al pulsarlo).
+- La tipografía tiene los acentos del español y los signos ¿ ¡.
+
+**1.0.1** (14/12/2026)
+- Los avisos fijos de 31 kHz en VIDEO y CRT solo salen cuando hay un modo de 31 kHz
+  resaltado, elegido o en salida.
+- Sale una ventana **VIDEO MODE CHANGE** cuando un modo mueve el interruptor SOG o pasa de
+  15 a 31 kHz o al revés. En CRT pregunta antes de aplicarlo y sustituye a la segunda
+  pulsación de A; en VIDEO, JT, al agotarse el tiempo y al salir de la pestaña es un recordatorio.
+
+**1.0.0**: primera versión.
 
 ## Problemas frecuentes
 
@@ -392,7 +449,7 @@ No hace falta Quartus en tu equipo: `.github/workflows/build.yml` compila y empa
 con Quartus en un contenedor Docker en cada subida a `main` (salvo cambios en ficheros `.md`),
 en cada pull request o a mano desde la pestaña *Actions*. Descarga el artefacto
 `AnalogizerToolbox-sd` de la ejecución; dentro está el `.zip` que se descomprime en la raíz de
-la SD. Al subir una etiqueta como `v0.1.0` se publica además ese `.zip` como release. La
+la SD. Al subir una etiqueta como `v1.0.2` se publica además ese `.zip` como release. La
 ejecución falla si no se cumplen los tiempos.
 
 ### Estructura
@@ -409,11 +466,19 @@ src/fpga/core/cfgtool/test_pattern.sv cartas
 src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
 src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
 src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.json)
+src/fpga/core/cfgtool/assist_top.sv   Analogizer Jr.: une los cuatro modulos siguientes
+src/fpga/core/cfgtool/help_ctrl.sv    botones de Jr. (SELECT largo), mensaje, maquina de escribir, acierto de la GunCon
+src/fpga/core/cfgtool/jr_anim.sv      fotograma y movimiento de Jr.
+src/fpga/core/cfgtool/jr_layer.sv     capa de sprites (40x40, baldosas de 4 bpp)
+src/fpga/core/cfgtool/bubble_layer.sv globo de texto y su contenido
+src/fpga/core/cfgtool/jr_pkg.sv, help_pkg.sv, data/  generados por tools/gen_jr.py y gen_help.py
 src/fpga/analogizer/guncon_sio.sv     sondeo de la GunCon (SIO de PSX)
 src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
 tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
+tools/gen_jr.py, tools/jr/            fotogramas de Jr., a partir del jr.js de la guia (mantener las dos copias iguales)
+tools/gen_help.py, help_texts.py      textos de Jr., en ingles y espanol
 tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
 tools/logo_shape.py                   simbolo de Analogizer, comun a los dos generadores
 tools/fonts/                          Space Grotesk (licencia OFL)
@@ -452,8 +517,12 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 322 comprobaciones sin fallos.
-- **Core completo** (`sim/run.sh`): 2737 comprobaciones sin fallos, con el
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 455 comprobaciones sin fallos. Con
+  Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
+  tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
+  baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
+  el acierto de la GunCon y los ajustes del menú de la Pocket.
+- **Core completo** (`sim/run.sh`): 2740 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
