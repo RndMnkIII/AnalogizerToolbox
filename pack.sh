@@ -10,6 +10,10 @@ RBF="${1:-$ROOT/src/fpga/output_files/ap_core.rbf}"
 OUT="$ROOT/release"
 rm -rf "$OUT"
 mkdir -p "$OUT/Assets/analogizer/common" "$OUT/Assets/jtpatreon/common"
+# una carpeta vacia no sobrevive en algunos descompresores (movil, sobre todo): cada
+# una lleva un texto pequeno para que se cree siempre
+echo "Analogizer Toolbox saves analogizer.bin in this folder. Keep it." > "$OUT/Assets/analogizer/common/AnalogizerToolbox.txt"
+echo "Analogizer Toolbox saves crtcfg.bin in this folder, which the jtcores read. Keep it." > "$OUT/Assets/jtpatreon/common/AnalogizerToolbox.txt"
 cp -r "$ROOT/dist/Cores" "$ROOT/dist/Platforms" "$OUT/"
 python3 -I - "$RBF" "$OUT/Cores/$CORE/bitstream.rbf_r" <<'PY'
 import sys

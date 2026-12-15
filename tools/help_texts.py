@@ -24,8 +24,8 @@ def build():
     h = {}
     # ------------------------------------------------------------ bienvenida
     h[("WELCOME", 0)] = [("wave",
-        "Hi, I'm Jr.! Press any button for the menu. There, hold SELECT on an option and I'll explain it.",
-        "¡Hola, soy Jr.! Pulsa cualquier botón para el menú. Allí, mantén SELECT sobre una opción y te la explico.")]
+        "Hi, I'm Analogizer Jr.! Press any button for the menu. There, hold SELECT on an option and I'll explain it.",
+        "¡Hola, soy Analogizer Jr.! Pulsa cualquier botón para el menú. Allí, mantén SELECT sobre una opción y te la explico.")]
 
     # ------------------------------------------------------------------ VIDEO
     vtxt = {}

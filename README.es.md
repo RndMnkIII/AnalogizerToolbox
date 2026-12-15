@@ -27,7 +27,8 @@ Contenido:
 [Analogizer Jr.](#analogizer-jr-asistente-de-ayuda) ·
 [novedades](#novedades) ·
 [problemas frecuentes](#problemas-frecuentes) ·
-[para desarrolladores](#para-desarrolladores)
+[para desarrolladores](#para-desarrolladores) ·
+[agradecimientos](#agradecimientos)
 
 ## Instalación
 
@@ -38,7 +39,8 @@ Contenido:
 2. Copia su contenido (`Assets`, `Cores`, `Platforms`) a la raíz de la SD.
    Comprueba que quedan las carpetas `/Assets/analogizer/common/` y
    `/Assets/jtpatreon/common/`: ahí se graban los archivos. Si copias a mano y no
-   existen, créalas. **Combina las carpetas, no las reemplaces** (Finder de macOS
+   existen, créalas. (El zip lleva un texto pequeño en cada una para que cualquier descompresor las cree.)
+   **Combina las carpetas, no las reemplaces** (Finder de macOS
    las reemplaza si no se le indica otra cosa): en `jtpatreon` hay archivos de
    los jtcores.
 3. En la Pocket: categoría **Utility**, plataforma **Analogizer Toolbox**.
@@ -337,6 +339,14 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 
 ## Novedades
 
+**1.0.3** (15/12/2026)
+- **Jr. assistant** viene en On por defecto: en la 1.0.2 podía arrancar en Off. El ajuste se guarda
+  ahora al revés y es uno nuevo, así que si lo habías puesto en Off en la 1.0.2, vuelve a ponerlo.
+- Las carpetas `Assets` vuelven a estar en el zip: cada una lleva un texto pequeño, porque
+  algunos descompresores se saltan las carpetas vacías.
+- Ahora se presenta como *Analogizer Jr.* (antes: solo *Jr.*).
+- El README da el crédito a Juan Carlos Pastor por el diseño de Analogizer Jr.
+
 **1.0.2** (15/12/2026)
 - **Analogizer Jr.**, un asistente de ayuda dentro del core ([cómo funciona](#analogizer-jr-asistente-de-ayuda)):
   mantén SELECT cerca de 1 segundo en cualquier pestaña y te explica la opción bajo el
@@ -479,7 +489,8 @@ src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
 tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
-tools/gen_jr.py, tools/jr/            fotogramas de Jr., a partir del jr.js de la guia (mantener las dos copias iguales)
+tools/gen_jr.py, tools/jr/            fotogramas de Jr., a partir del jr.js de la guia (mantener las dos copias iguales);
+                                      make_wave_gif.py hace docs/img/jr_wave.gif
 tools/gen_help.py, help_texts.py      textos de Jr., en ingles y espanol
 tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
 tools/logo_shape.py                   simbolo de Analogizer, comun a los dos generadores
@@ -545,6 +556,13 @@ Todo en simulación, con Verilator 5:
 
 **Compila con Quartus Prime Lite 21.1 y cumple tiempos (GitHub Actions). Las pruebas en
 hardware siguen en curso.**
+
+## Agradecimientos
+
+<p align="center"><img src="docs/img/jr_wave.gif" width="144" alt="Analogizer Jr. saludando"></p>
+
+**Analogizer Jr.**, la mascota y asistente de ayuda, es un personaje diseñado por Juan Carlos Pastor
+([@Denymetanol](https://github.com/Denymetanol)). ¡Gracias!
 
 ## Licencia
 

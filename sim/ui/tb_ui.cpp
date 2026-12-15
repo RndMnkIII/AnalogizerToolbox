@@ -311,14 +311,14 @@ static void jr_tests(uint32_t word) {
     capture("43_jr_ayuda_es");
     press(KB);
     pocket_w(0x2000002C, 0);
-    // ---- apagado: todo pasa como antes
-    pocket_w(0x20000028, 0);
+    // ---- apagado: todo pasa como antes (el ajuste vale 1 = apagado)
+    pocket_w(0x20000028, 1);
     t->keys = 1 << SEL; run(300);
     CHECK(t->d_info && !t->d_help && !t->d_hshow, "asistente apagado: SELECT abre el resumen al pulsar");
     run(300000 + 20000); t->keys = 0; run(1000);
     CHECK(t->d_info && !t->d_help, "asistente apagado: mantener SELECT no abre ayuda");
     press(KX);
-    pocket_w(0x20000028, 1);
+    pocket_w(0x20000028, 0);
     // ---- la presentacion se va sola
     t->rst = 1; t->loaded = 0; t->keys = 0; run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
     t->keys = 1 << KA; run(2000); t->keys = 0; run(3000);
@@ -353,7 +353,7 @@ static void jr_gun_tests() {
     auto nolight = [&](bool trig) { gun_res(true, 1, 0x0A, trig); };
 
     t->nohelp = 0;
-    pocket_w(0x20000028, 1); pocket_w(0x2000002C, 0);
+    pocket_w(0x20000028, 0); pocket_w(0x2000002C, 0);
     // arranque con PlayStation (SNAC 0x13) y YPbPr: se puede probar la pistola
     uint32_t word = 0x13u | (1u << 5) | (2u << 10);
     t->rst = 1; t->loaded = 0; t->keys = 0; t->file_word = word; t->on_disk = 1;
@@ -497,14 +497,14 @@ static void jr_gun_tests() {
     pocket_w(0x2000002C, 0);
 
     // ---- asistente apagado: la prueba se comporta como siempre
-    pocket_w(0x20000028, 0);
+    pocket_w(0x20000028, 1);
     t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(5000);
     CHECK(!t->d_help && !t->d_hshow, "asistente apagado: SELECT largo no llama a Jr.");
     c0 = shot_cnt;
     aim(jx + 20, jy + 20, false); aim(jx + 20, jy + 20, true);
     CHECK(!t->d_hit, "asistente apagado: nadie se asusta");
     aim(250, 40, false);
-    pocket_w(0x20000028, 1);
+    pocket_w(0x20000028, 0);
 }
 
 //------------------------------------------------------------------ timings
