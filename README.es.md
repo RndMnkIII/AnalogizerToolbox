@@ -344,6 +344,8 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
   ahora al revés y es uno nuevo, así que si lo habías puesto en Off en la 1.0.2, vuelve a ponerlo.
 - Las carpetas `Assets` vuelven a estar en el zip: cada una lleva un texto pequeño, porque
   algunos descompresores se saltan las carpetas vacías.
+- Ahora se presenta como *Analogizer Jr.* (antes: solo *Jr.*).
+- El README da el crédito a Juan Carlos Pastor por el diseño de Analogizer Jr.
 
 **1.0.2** (15/12/2026)
 - **Analogizer Jr.**, un asistente de ayuda dentro del core ([cómo funciona](#analogizer-jr-asistente-de-ayuda)):

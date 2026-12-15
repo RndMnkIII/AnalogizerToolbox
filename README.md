@@ -341,6 +341,8 @@ part of `analogizer.bin`: the Pocket stores them for this core.
   way round and is a new one, so if you had set it to Off in 1.0.2, set it again.
 - The `Assets` folders are in the zip again: each holds a small text file, because some unzip
   tools skip empty folders.
+- He now introduces himself as *Analogizer Jr.* (before: just *Jr.*).
+- The README credits Juan Carlos Pastor for the design of Analogizer Jr.
 
 **1.0.2** (2026-12-15)
 - **Analogizer Jr.**, a help assistant inside the core ([how it works](#analogizer-jr-help-assistant)):
