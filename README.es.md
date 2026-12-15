@@ -449,8 +449,10 @@ No hace falta Quartus en tu equipo: `.github/workflows/build.yml` compila y empa
 con Quartus en un contenedor Docker en cada subida a `main` (salvo cambios en ficheros `.md`),
 en cada pull request o a mano desde la pestaña *Actions*. Descarga el artefacto
 `AnalogizerToolbox-sd` de la ejecución; dentro está el `.zip` que se descomprime en la raíz de
-la SD. Al subir una etiqueta como `v1.0.2` se publica además ese `.zip` como release. La
-ejecución falla si no se cumplen los tiempos.
+la SD. Al subir una etiqueta como `v1.0.2` se publica además ese `.zip` como release. También lo hace una subida a `main` cuya
+`version` de `core.json` aún no tiene release: crea `v<versión>` con las notas de
+`.github/release-notes/<versión>.md`. Para sacar una versión: sube la versión, añade ese
+fichero de notas y fusiona. La ejecución falla si no se cumplen los tiempos.
 
 ### Estructura
 
