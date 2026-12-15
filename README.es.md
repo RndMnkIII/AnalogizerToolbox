@@ -27,7 +27,8 @@ Contenido:
 [Analogizer Jr.](#analogizer-jr-asistente-de-ayuda) ·
 [novedades](#novedades) ·
 [problemas frecuentes](#problemas-frecuentes) ·
-[para desarrolladores](#para-desarrolladores)
+[para desarrolladores](#para-desarrolladores) ·
+[agradecimientos](#agradecimientos)
 
 ## Instalación
 
@@ -486,7 +487,8 @@ src/fpga/core/cfgtool/ui_pkg.sv, data/  generados por tools/gen_ui.py
 src/fpga/core/n64/                    lectura de 4 mandos N64 (Joybus)
 src/fpga/analogizer/                  modulo Analogizer (ver abajo)
 tools/gen_ui.py, font8.py             pantallas, caracteres y colores (Pillow)
-tools/gen_jr.py, tools/jr/            fotogramas de Jr., a partir del jr.js de la guia (mantener las dos copias iguales)
+tools/gen_jr.py, tools/jr/            fotogramas de Jr., a partir del jr.js de la guia (mantener las dos copias iguales);
+                                      make_wave_gif.py hace docs/img/jr_wave.gif
 tools/gen_help.py, help_texts.py      textos de Jr., en ingles y espanol
 tools/gen_art.py                      plataforma, icono y bienvenida (cairocffi)
 tools/logo_shape.py                   simbolo de Analogizer, comun a los dos generadores
@@ -552,6 +554,13 @@ Todo en simulación, con Verilator 5:
 
 **Compila con Quartus Prime Lite 21.1 y cumple tiempos (GitHub Actions). Las pruebas en
 hardware siguen en curso.**
+
+## Agradecimientos
+
+<p align="center"><img src="docs/img/jr_wave.gif" width="144" alt="Analogizer Jr. saludando"></p>
+
+**Analogizer Jr.**, la mascota y asistente de ayuda, es un personaje diseñado por Juan Carlos Pastor
+([@Denymetanol](https://github.com/Denymetanol)). ¡Gracias!
 
 ## Licencia
 
