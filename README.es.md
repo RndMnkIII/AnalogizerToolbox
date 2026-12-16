@@ -364,8 +364,12 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 
 ## Novedades
 
-**Sin publicar**
+**1.0.5** (16/12/2026)
 - **Prueba de sprites** en la pestaña CRT: Analogizer Jr. rebotando en 480i, 576i, 480p y 576p por YPbPr.
+- La compilación ya no falla por un hold de 0,045 ns en los sincronizadores de 48 a 6 MHz (ahora quedan
+  fuera de la comprobación de hold, y el log lista las rutas que no cumplen).
+- Jr. y su globo se comprueban también en la salida analógica en NTSC 240p, NTSC 480i, PAL 288p y PAL 576i.
+  El core no cambia: ya se dibujaban bien en los cuatro.
 
 **1.0.4** (16/12/2026)
 - **Look navideño de Analogizer Jr.**: del 1 de diciembre al 6 de enero lleva gorro de Papá Noel,
@@ -567,7 +571,7 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 533 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 574 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
