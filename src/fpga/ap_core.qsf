@@ -755,6 +755,7 @@ set_global_assignment -name QIP_FILE apf/apf.qip
 set_global_assignment -name SYSTEMVERILOG_FILE core/core_top.v
 set_global_assignment -name VERILOG_FILE core/core_bridge_cmd.v
 set_global_assignment -name SDC_FILE core/core_constraints.sdc
+set_global_assignment -name TIMING_ANALYZER_REPORT_SCRIPT core/timing_failures.tcl
 set_global_assignment -name QIP_FILE core/mf_pllbase.qip
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/ui_pkg.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jt_pkg.sv
