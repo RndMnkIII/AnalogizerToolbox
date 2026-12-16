@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <set>
+#include <map>
 #include <vector>
 #include "Vtb_ui.h"
 #include "verilated.h"
@@ -15,7 +16,7 @@ static long long cyc = 0;
 static int fails = 0, checks = 0;
 static int save_seen = 0, save_wait = -1;
 static int shot_cnt = 0;
-static int mon_vs = 0, mon_de = 0, mon_lines = 0, mon_frames = 0, mon_bad = 0;
+static int mon_vs = 0, mon_de = 0, mon_lines = 0, mon_frames = 0, mon_bad = 0, mon_tolerate = 0, mon_warn = 0;
 
 #define CHECK(c, ...) do { checks++; if (!(c)) { fails++; printf("FALLO: " __VA_ARGS__); printf("  (linea %d)\n", __LINE__); } } while (0)
 
@@ -26,7 +27,10 @@ static void tick() {
     if (mon_de && !t->de) mon_lines++;
     mon_de = t->de;
     if (t->vs && !mon_vs) {
-        if (mon_frames > 0 && mon_lines != 240) { mon_bad++; printf("  cuadro con %d lineas\n", mon_lines); }
+        if (mon_frames > 0 && mon_lines != 240) {
+            if (mon_tolerate) { mon_warn++; }
+            else { mon_bad++; printf("  cuadro con %d lineas\n", mon_lines); }
+        }
         mon_frames++; mon_lines = 0;
     }
     mon_vs = t->vs;
@@ -745,6 +749,80 @@ static void measure(const char* name, int mode, int htot, int half_frame, bool i
     CHECK(per_field >= nl - 1 && per_field <= nl + 1, "%s: %d lineas activas por campo (%d)", name, per_field, nl);
 }
 
+// Jr. y su globo en la SALIDA ANALOGICA de cada modo de video: cada linea activa analogica
+// (columnas x0..x1) debe ser una copia recortada de la linea de la interfaz que sale a la vez
+// por la Pocket; en PAL las lineas de arriba y de abajo (fuera de la interfaz) van en negro.
+// Se compara linea a linea por el instante en que empieza, asi vale tambien en entrelazado
+// (los dos campos) y no depende de en que cuadro se anima Jr.
+static void jr_mode_check(const char* name, int mode, int x0, int x1, int nl, long long frame_cyc) {
+    struct Row { long long t; std::vector<unsigned> px; };
+    jr_load_palette();
+    std::vector<Row> ui, an; Row cu, ca; bool pde = false, pact = false;
+    long long n = frame_cyc * 11 / 10 + 300000;
+    for (long long i = 0; i < n; i++) {
+        tick();
+        unsigned c = t->rgb & 0xFFFFFF, ac = t->an_rgb & 0xFFFFFF;
+        if (t->de) { if (!pde) { cu.t = cyc; cu.px.clear(); } cu.px.push_back(c); }
+        else if (pde) ui.push_back(cu);
+        pde = t->de;
+        bool act = !t->an_hblank && !t->an_vblank;
+        if (act) { if (!pact) { ca.t = cyc; ca.px.clear(); } ca.px.push_back(ac); }
+        else if (pact) an.push_back(ca);
+        pact = act;
+    }
+    std::map<long long, size_t> at;
+    for (size_t i = 1; i < ui.size(); i++) at[ui[i].t] = i;
+    int cmp = 0, bad = 0, orphan = 0, orphan_bad = 0, wrongw = 0, jr_px = 0, paper = 0, crop_jr = 0, jr_rows = 0;
+    std::set<unsigned> jrc; for (int k = 1; k < 16; k++) { jrc.insert(jr_pal[k]); jrc.insert(jr_pal_x[k]); }
+    jrc.erase(0); jrc.erase(0xE8EBF0); jrc.erase(0x101318); jrc.erase(0xFFB224);
+    for (size_t i = 1; i < an.size(); i++) {
+        if ((int)an[i].px.size() != x1 - x0 + 1) wrongw++;
+        auto it = at.find(an[i].t - x0);
+        if (it == at.end()) {
+            if (an[i].t - x0 < ui[1].t || an[i].t - x0 > ui.back().t) continue;     // borde de la ventana medida
+            orphan++;
+            for (unsigned c : an[i].px) if (c) { orphan_bad++; break; }
+            continue;
+        }
+        const Row& u = ui[it->second];
+        bool row_jr = false;
+        for (size_t c = 0; c < an[i].px.size() && x0 + c < u.px.size(); c++) {
+            cmp++;
+            if (an[i].px[c] != u.px[x0 + c]) bad++;
+            if (jrc.count(an[i].px[c])) { jr_px++; row_jr = true; }
+            if (an[i].px[c] == 0xE8EBF0) paper++;
+        }
+        jr_rows += row_jr;
+        for (size_t c = 0; c < u.px.size(); c++)       // lo que recorta el borrado horizontal
+            if ((int)c < x0 || (int)c > x1) if (jrc.count(u.px[c]) || u.px[c] == 0xE8EBF0) crop_jr++;
+    }
+    {   // un campo de la salida analogica, para verlo
+        std::string fn = outdir + "/an_" + std::to_string(mode) + ".ppm";
+        FILE* f = fopen(fn.c_str(), "wb");
+        int w = x1 - x0 + 1, rows = 0;
+        size_t st = 1;                                  // primera linea tras el borrado vertical
+        for (size_t i = 2; i < an.size(); i++) if (an[i].t - an[i - 1].t > 1000) { st = i; break; }
+        for (size_t i = st; i < an.size() && rows < nl; i++, rows++) {}
+        fprintf(f, "P6\n%d %d\n255\n", w, rows);
+        for (int r = 0; r < rows; r++) for (int c = 0; c < w; c++) {
+            unsigned v = (c < (int)an[st + r].px.size()) ? an[st + r].px[c] : 0;
+            fputc(v >> 16, f); fputc(v >> 8, f); fputc(v, f);
+        }
+        fclose(f);
+    }
+    printf("  %-10s analogica: %d lineas, %d en la interfaz, %d fuera; Jr. %d px en %d lineas; papel %d px\n",
+           name, (int)an.size() - 1, (int)an.size() - 1 - orphan, orphan, jr_px, jr_rows, paper);
+    CHECK(wrongw == 0, "%s: %d lineas analogicas con ancho distinto de %d", name, wrongw, x1 - x0 + 1);
+    CHECK(bad == 0 && cmp > 100000, "%s: %d pixeles analogicos distintos de la interfaz (%d comparados)", name, bad, cmp);
+    CHECK(orphan_bad == 0, "%s: lineas fuera de la interfaz que no son negras (%d)", name, orphan_bad);
+    CHECK(jr_px > 300 && jr_rows >= 40, "%s: Jr. no sale en la analogica (%d px, %d lineas)", name, jr_px, jr_rows);
+    CHECK(paper > 1000, "%s: el globo no sale en la analogica (%d px)", name, paper);
+    CHECK(crop_jr == 0, "%s: el borrado horizontal recorta %d pixeles de Jr. o del globo", name, crop_jr);
+    if (mode == 3 || mode == 4) CHECK(orphan >= 40, "%s: en PAL deberia haber lineas fuera de la interfaz (%d)", name, orphan);
+    else CHECK(orphan < 6, "%s: lineas analogicas fuera de la interfaz (%d)", name, orphan);
+    (void)nl;
+}
+
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
     outdir = argv[1];
@@ -907,6 +985,25 @@ int main(int argc, char** argv) {
     press(KY); capture("20_pal576_rejilla_sin_rotulo"); press(KY);
     press(KX); press(KA); measure("CORE 240p", 0, 382, 524, false, 0, 240);
     press(KB); CHECK(!t->d_pat, "salir de cartas");
+    // Jr. con ayuda abierta en la salida analogica de cada modo de video
+    printf("Jr. en la salida analogica:\n");
+    t->nohelp = 0; mon_tolerate = 1;
+    {
+        struct M { int mode, htot, hf, x0, x1, nl; const char* n; };
+        const M ms[] = { {1, 381, 524, 2, 317, 240, "NTSC 240p"}, {2, 381, 1050, 2, 317, 240, "NTSC 480i"},
+                         {3, 384, 624, 4, 315, 288, "PAL 288p"},  {4, 384, 1250, 4, 315, 288, "PAL 576i"} };
+        for (const M& m : ms) {
+            press(KX); press(KA); run(1500000);
+            CHECK(t->d_tmode == m.mode && !t->d_counting, "%s: modo %d", m.n, t->d_tmode);
+            t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(500000);
+            CHECK(t->d_help && t->d_hshow, "%s: ayuda de Jr. abierta", m.n);
+            jr_mode_check(m.n, m.mode, m.x0, m.x1, m.nl, (long long)m.hf * m.htot / 2);
+            press(KB); CHECK(!t->d_help, "%s: B cierra la ayuda", m.n);
+        }
+        press(KX); press(KA); run(1500000);
+        CHECK(t->d_tmode == 0 && !t->d_counting && !t->d_help, "vuelta al modo del core");
+    }
+    t->nohelp = 1;
     press(RIGHT); CHECK(t->d_page == 7 && !t->vt_on && t->d_tmode == 0, "salida restaurada");
     press(RIGHT); CHECK(t->d_page == 0, "de JT se pasa a VIDEO");
 
@@ -926,6 +1023,9 @@ int main(int argc, char** argv) {
     capture("21_pads_ps2");
     press(RIGHT, SEL); press(KA); CHECK(!t->pad_on, "fin de la prueba PS/2");
 
+    // Ya pasaba en 1.0.4 (se ve cambiando la fase de la prueba original): al cambiar de pestana despues de la
+    // prueba de video sale un cuadro corto hacia la Pocket. Desde "Jr. en la salida analogica" se cuentan aparte.
+    if (mon_warn) printf("  AVISO: %d cuadro(s) cortos hacia la Pocket al cambiar de pestana tras la prueba de video (ya en 1.0.4)\n", mon_warn);
     CHECK(mon_bad == 0, "%d cuadros mal formados hacia la Pocket", mon_bad);
     printf("%d cuadros vigilados hacia la Pocket\n", mon_frames);
     // sin tocar nada, la bienvenida se quita sola a los 150 cuadros

@@ -361,8 +361,12 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 
 ## What's new
 
-**Not released yet**
+**1.0.5** (2026-12-16)
 - **Sprite test** on the CRT tab: Analogizer Jr. bouncing in 480i, 576i, 480p and 576p over YPbPr.
+- The build no longer fails on a hold check of 0.045 ns in the 48 to 6 MHz synchronisers (they are now
+  excluded from the hold check, and the log lists any path that does not meet timing).
+- Jr. and his bubble are now also checked on the analogue output in NTSC 240p, NTSC 480i, PAL 288p and
+  PAL 576i. No change to the core: they were already drawn correctly in all four.
 
 **1.0.4** (2026-12-16)
 - **Christmas look for Analogizer Jr.**: from 1 December to 6 January he wears a Santa hat, with white
@@ -564,7 +568,7 @@ publishing the repository.
 
 All in simulation, with Verilator 5:
 
-- **Interface and timings** (`sim/ui/run_ui.sh`): 533 checks, no failures. With
+- **Interface and timings** (`sim/ui/run_ui.sh`): 574 checks, no failures. With
   Jr. off the screens are identical, pixel by pixel, to those without him; with
   him on, the bench checks the sprite against the tile model, the bubble, the
   buttons (long and short SELECT, A, B, cursor), the language, the GunCon hit
