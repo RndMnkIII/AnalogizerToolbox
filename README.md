@@ -574,7 +574,7 @@ All in simulation, with Verilator 5:
   24 Dec, 1 Jan and 6 Jan yes; 7 Jan no; no date from the Pocket, no change.
 - **Sprite test** (`sim/sprite/run_sprite.sh`): 412 checks, no failures: line and
   field rates, sync pulses, porches, half line between fields, black in blanking.
-  **Simulation only: not yet compiled with Quartus nor tried on a screen.**
+  **It compiles with Quartus and meets timing; not yet tried on a screen.**
 - **Full core** (`sim/run.sh`): 2773 checks, no failures, with the APF bridge
   peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
   the data table and the SNAC module are stand-ins.

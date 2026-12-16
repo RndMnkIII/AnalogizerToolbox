@@ -577,8 +577,8 @@ Todo en simulación, con Verilator 5:
   1 dic, 24 dic, 1 ene y 6 ene sí; 7 ene no; sin fecha de la Pocket, no cambia.
 - **Prueba de sprites** (`sim/sprite/run_sprite.sh`): 412 comprobaciones sin fallos:
   frecuencias de línea y campo, pulsos de sincronismo, porches, media línea entre
-  campos y negro en el borrado. **Solo en simulación: aún no se ha compilado con
-  Quartus ni probado en una pantalla.**
+  campos y negro en el borrado. **Compila con Quartus y cumple tiempos; aún
+  no se ha probado en una pantalla.**
 - **Core completo** (`sim/run.sh`): 2773 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
