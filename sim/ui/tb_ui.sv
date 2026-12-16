@@ -44,6 +44,7 @@ module tb_ui (
     output wire [7:0]  d_tch,
     // Analogizer Jr.
     input  wire        nohelp,            // 1: asistente apagado (la regresion de siempre)
+    input  wire        xmas,              // 1: look navideno de Jr.
     output wire        d_help, d_wel, d_hshow, d_htalk,
     output wire [9:0]  d_hrec,
     output wire [7:0]  d_hrev,
@@ -96,7 +97,7 @@ module tb_ui (
         .opt_tv(opt_tv), .opt_std(opt_std), .opt_sync(opt_sync),
         .opt_vs_ntsc(opt_vs_ntsc), .opt_vs_pal(opt_vs_pal), .opt_cal_x(opt_cal_x),
         .opt_cal_y(opt_cal_y), .opt_light(opt_light),
-        .opt_help(opt_help & ~nohelp), .opt_hlang(opt_hlang),
+        .opt_help(opt_help & ~nohelp), .opt_hlang(opt_hlang), .xmas(xmas),
         .gun_res_tgl(gun_res_tgl), .gun_res_ok(gun_res_ok), .gun_res_id(gun_res_id),
         .gun_res_port(gun_res_port), .gun_res_btn(gun_res_btn), .gun_res_x(gun_res_x),
         .gun_res_y(gun_res_y),

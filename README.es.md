@@ -297,6 +297,7 @@ la Pocket y en la salida analógica del Analogizer.
 | Con él abierto | Arriba/Abajo, Izquierda/Derecha, L y R siguen moviendo el cursor o la pestaña y el globo los sigue. **A** enseña el resto del texto, luego la página siguiente y lo cierra en la última. B, X, Y, START y SELECT lo cierran y no hacen nada más |
 | Apagarlo | Menú de la Pocket: **Jr. assistant** en Off. Con Off, Toolbox se comporta exactamente como antes |
 | Idioma | Menú de la Pocket: **Jr. language**, English o Spanish |
+| Look navideño | Del **1 de diciembre al 6 de enero** lleva gorro de Papá Noel, con cejas y barba blancas. El core toma la fecha de la Pocket al arrancar, así que no hay nada que configurar. Si la Pocket no da fecha, se queda con su aspecto de siempre |
 
 - No sale sobre la pantalla de bienvenida, un aviso, las cartas de ajuste ni la
   prueba de mandos. Sí sale en las pestañas y en la prueba de la GunCon.
@@ -338,6 +339,11 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 - Con el menú abierto, Toolbox ignora los botones.
 
 ## Novedades
+
+**1.0.4** (16/12/2026)
+- **Look navideño de Analogizer Jr.**: del 1 de diciembre al 6 de enero lleva gorro de Papá Noel,
+  con cejas y barba blancas, en todas sus poses. La fecha la da la Pocket al arrancar el core.
+  Para verlo fuera de temporada, cambia la fecha en los ajustes de la Pocket y arranca el core de nuevo.
 
 **1.0.3** (15/12/2026)
 - **Jr. assistant** viene en On por defecto: en la 1.0.2 podía arrancar en Off. El ajuste se guarda
@@ -481,7 +487,8 @@ src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.js
 src/fpga/core/cfgtool/assist_top.sv   Analogizer Jr.: une los cuatro modulos siguientes
 src/fpga/core/cfgtool/help_ctrl.sv    botones de Jr. (SELECT largo), mensaje, maquina de escribir, acierto de la GunCon
 src/fpga/core/cfgtool/jr_anim.sv      fotograma y movimiento de Jr.
-src/fpga/core/cfgtool/jr_layer.sv     capa de sprites (40x40, baldosas de 4 bpp)
+src/fpga/core/cfgtool/jr_layer.sv     capa de sprites (ventana de 40x48, baldosas de 4 bpp, dos looks)
+src/fpga/core/cfgtool/xmas_date.sv    fecha de la Pocket -> look navideño (1 dic a 6 ene)
 src/fpga/core/cfgtool/bubble_layer.sv globo de texto y su contenido
 src/fpga/core/cfgtool/jr_pkg.sv, help_pkg.sv, data/  generados por tools/gen_jr.py y gen_help.py
 src/fpga/analogizer/guncon_sio.sv     sondeo de la GunCon (SIO de PSX)
@@ -500,6 +507,7 @@ sim/ui/run_ui.sh                      prueba de la interfaz y los timings
 sim/run.sh                            simulacion del core completo
 sim/mouse/run.sh                      prueba del raton PS/2 con el modulo SNAC real
 sim/gun/run.sh                        prueba de la GunCon con un modelo de pistola
+sim/xmas/run.sh                       regla de la fecha del look navideño
 ```
 
 Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
@@ -530,11 +538,14 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 455 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 469 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
-  el acierto de la GunCon y los ajustes del menú de la Pocket.
+  el acierto de la GunCon y los ajustes del menú de la Pocket. Los dos looks de
+  Jr. (normal y navideño) se comprueban píxel a píxel contra los datos de baldosas.
+- **Fecha navideña** (`sim/xmas/run.sh`): 15 comprobaciones sin fallos: 30 nov no;
+  1 dic, 24 dic, 1 ene y 6 ene sí; 7 ene no; sin fecha de la Pocket, no cambia.
 - **Core completo** (`sim/run.sh`): 2740 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.

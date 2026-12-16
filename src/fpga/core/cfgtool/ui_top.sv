@@ -91,6 +91,7 @@ module ui_top #(
     input  wire signed [8:0] opt_cal_y,
     input  wire [7:0]  opt_light,
     input  wire        opt_help,      // asistente Jr. activado
+    input  wire        xmas,          // look navideno de Jr. (fecha de la Pocket, ver xmas_date)
     input  wire        opt_hlang,     // 0 ingles, 1 espanol
     output wire        req_tgl,       // cambios hechos con los botones
     output wire [3:0]  req_idx,
@@ -209,7 +210,7 @@ module ui_top #(
         .clk(clk_vid), .rst(rst), .keys(keys), .keys_out(hkeys),
         .en(opt_help), .lang(opt_hlang),
         .inited(inited), .info_on(info_on), .notice(notice), .pad_on(pad_on),
-        .gun_on(gun_on), .pat_on(pat_on), .splash(splash), .page(page), .cur(cur),
+        .gun_on(gun_on), .pat_on(pat_on), .xmas(xmas), .splash(splash), .page(page), .cur(cur),
         .shot(g_shot), .shot_x(g_shot_x), .shot_y(g_shot_y), .fstart(fstart), .x(ui_x_w), .y(ui_y_w), .rgb(jr_rgb), .op(jr_op)
     );
 

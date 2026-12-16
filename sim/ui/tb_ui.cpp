@@ -134,12 +134,14 @@ static std::vector<unsigned> readhex(const char* path) {
 static void pocket_w(uint32_t addr, uint32_t data) {
     t->b_addr = addr; t->b_data = data; t->b_wr = 1; run(1); t->b_wr = 0; run(40);
 }
-static unsigned jr_pal[16];
+static unsigned jr_pal[16], jr_pal_x[16];            // look normal y navideno
 static void jr_load_palette() {                    // de jr_pkg.sv
     FILE* f = fopen("core/cfgtool/jr_pkg.sv", "r");
     char line[256]; int n; unsigned rgb;
-    while (f && fgets(line, sizeof line, f))
+    while (f && fgets(line, sizeof line, f)) {
         if (sscanf(line, " 4'd%d: jr_rgb = 24'h%x;", &n, &rgb) == 2 && n < 16) jr_pal[n] = rgb;
+        if (sscanf(line, " 4'd%d: jr_rgb_x = 24'h%x;", &n, &rgb) == 2 && n < 16) jr_pal_x[n] = rgb;
+    }
     if (f) fclose(f);
 }
 static unsigned px_at(int x, int y) {
@@ -152,14 +154,40 @@ static int count_rgb(int x0, int y0, int x1, int y1, unsigned c) {
     return n;
 }
 
+// Jr. en pantalla contra el modelo de baldosas (las ROM): ventana de 40x48 que empieza
+// 8 filas por encima del cuerpo, con el banco del look ('xmas': segunda mitad de cada ROM).
+// Devuelve los pixeles distintos y cuenta los que tapa Jr.
+struct JrModel { std::vector<unsigned> jtile, jmap, ftile, fmap, ptr; };
+static JrModel jr_rom() {
+    JrModel m;
+    m.jtile = readhex("core/cfgtool/data/jr_tiles.hex"); m.jmap = readhex("core/cfgtool/data/jr_map.hex");
+    m.ftile = readhex("core/cfgtool/data/jrfx_tiles.hex"); m.fmap = readhex("core/cfgtool/data/jrfx_map.hex");
+    m.ptr = readhex("core/cfgtool/data/jr_ptr.hex");
+    return m;
+}
+static void jr_check_screen(const JrModel& m, int look, int& bad, int& opaque, int& hatpx) {
+    bad = opaque = hatpx = 0;
+    for (int wy = 0; wy < 48; wy++) for (int wx = 0; wx < 40; wx++) {
+        int pos = (wy / 8) * 5 + wx / 8, ty = wy % 8, tx = wx % 8;
+        unsigned bn = (m.jtile[look * 2048 + m.jmap[look * 4096 + cap_map * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
+        unsigned fn = (m.ftile[look * 512 + m.fmap[look * 1024 + cap_fx * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
+        unsigned n = fn ? fn : bn;
+        int sx = cap_jx + wx, sy = cap_jy - 8 + wy;
+        if (!n || sx < 0 || sx >= 320 || sy < 0 || sy >= 240) continue;
+        opaque++;
+        unsigned want = look ? jr_pal_x[n] : jr_pal[n];
+        if (px_at(sx, sy) != want) bad++;
+        if (want == 0xD50000) hatpx++;                 // el rojo oscuro del gorro
+    }
+}
+
 static void jr_tests(uint32_t word) {
     printf("Analogizer Jr.:\n");
     const unsigned PAPER = 0xE8EBF0, EDGE = 0xFFB224;
     auto hidx  = readhex("core/cfgtool/data/help_idx.hex");
     auto hrec  = readhex("core/cfgtool/data/help_rec.hex");
     auto htext = readhex("core/cfgtool/data/help_text.hex");
-    auto jtile = readhex("core/cfgtool/data/jr_tiles.hex"), jmap = readhex("core/cfgtool/data/jr_map.hex");
-    auto ftile = readhex("core/cfgtool/data/jrfx_tiles.hex"), fmap = readhex("core/cfgtool/data/jrfx_map.hex");
+    JrModel rom = jr_rom();
     jr_load_palette();
     auto first = [&](int lang, int page, int cur) { return (int)hidx[lang << 8 | page << 5 | cur]; };
     const int WEL = 31;
@@ -184,19 +212,11 @@ static void jr_tests(uint32_t word) {
     // lo que se ve: Jr. (comparado con el modelo de baldosas) y un globo con papel y borde
     {
         int nr = t->d_hnr, by = 27 - nr;
-        int jx = cap_jx, jy = cap_jy, bad = 0, opaque = 0;
+        int jx = cap_jx, jy = cap_jy, bad = 0, opaque = 0, hatpx = 0;
         CHECK(cap_show, "Jr. fijado para el cuadro");
-        for (int wy = 0; wy < 40; wy++) for (int wx = 0; wx < 40; wx++) {
-            int pos = (wy / 8) * 5 + wx / 8, ty = wy % 8, tx = wx % 8;
-            unsigned bn = (jtile[jmap[cap_map * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
-            unsigned fn = (ftile[fmap[cap_fx * 32 + pos] * 8 + ty] >> (4 * tx)) & 15;
-            unsigned n = fn ? fn : bn;
-            int sx = jx + wx, sy = jy + wy;
-            if (!n || sx < 0 || sx >= 320 || sy < 0 || sy >= 240) continue;
-            opaque++;
-            if (px_at(sx, sy) != jr_pal[n]) bad++;
-        }
+        jr_check_screen(rom, 0, bad, opaque, hatpx);
         CHECK(opaque > 400 && bad == 0, "Jr. en pantalla: %d pixeles de %d distintos del modelo", bad, opaque);
+        CHECK(hatpx == 0, "look normal: sin gorro");
         CHECK(jy + 36 >= (by + nr + 2) * 8 - 5 && jy + 36 <= (by + nr + 2) * 8 + 2,
               "Jr. alineado con el globo (jy=%d)", jy);        // mas el movimiento del cuerpo
         CHECK(count_rgb(48, by * 8, 304, (by + nr + 2) * 8, PAPER) > 1000, "globo: papel");
@@ -245,7 +265,7 @@ static void jr_tests(uint32_t word) {
             bool d = with[i] != last_img[i] || with[i + 1] != last_img[i + 1] || with[i + 2] != last_img[i + 2];
             if (!d) continue;
             bool inb = x >= 48 && x < 304 && y >= by * 8 && y < (by + nr + 2) * 8;
-            bool inj = x >= jx && x < jx + 40 && y >= jy && y < jy + 40;
+            bool inj = x >= jx && x < jx + 40 && y >= jy - 8 && y < jy + 40;   // la ventana empieza 8 filas antes
             (inb || inj) ? inside++ : outside++;
         }
         CHECK(outside == 0 && inside > 1500, "la ayuda solo toca su zona (%d fuera, %d dentro)", outside, inside);
@@ -327,6 +347,46 @@ static void jr_tests(uint32_t word) {
     CHECK(!t->d_wel && !t->d_hshow, "la presentacion se va sola");
 }
 
+
+// ---- look navideno: con 'xmas' Jr. lleva gorro, cejas y barba blancos, en todas sus poses
+static void jr_xmas_tests(uint32_t word) {
+    printf("Analogizer Jr., look navideno:\n");
+    JrModel rom = jr_rom();
+    jr_load_palette();
+    auto run_look = [&](int look, const char* name) {
+        t->nohelp = 0; t->xmas = look;
+        t->rst = 1; t->loaded = 0; t->keys = 0; t->file_word = word; t->on_disk = 1;
+        t->on_disk2 = 0; t->file_word2 = 0;
+        run(50); t->rst = 0; run(50); t->loaded = 1; run(3000);
+        t->keys = 1 << KA; run(2000); t->keys = 0; run(3000);        // fuera la bienvenida
+        run(500000);
+        capture(name);
+        int bad, opaque, hatpx;
+        jr_check_screen(rom, look, bad, opaque, hatpx);
+        int pose = t->d_hpose, ok = 0;
+        for (int k = 0; k < 16; k++) ok |= (rom.ptr[look << 9 | pose << 4 | k] == (unsigned)cap_map);
+        CHECK(cap_show, "look %d: Jr. fijado para el cuadro", look);
+        CHECK(opaque > 400 && bad == 0, "look %d: %d pixeles de %d distintos del modelo", look, bad, opaque);
+        CHECK(ok, "look %d: el mapa %d es de la pose %d de ese look", look, cap_map, pose);
+        return hatpx;
+    };
+    int hat0 = run_look(0, "47_jr_normal");
+    CHECK(hat0 == 0, "look normal: ningun pixel de gorro");
+    int hat1 = run_look(1, "48_jr_navideno");
+    CHECK(hat1 > 40, "look navideno: gorro rojo oscuro visible (%d pixeles)", hat1);
+    // el gorro esta por encima del cuerpo: en la zona de 8 filas sobre Jr. hay rojo y blanco, y nada en el normal
+    int hatrows = count_rgb(cap_jx, cap_jy - 8, cap_jx + 40, cap_jy, 0xD50000) + count_rgb(cap_jx, cap_jy - 8, cap_jx + 40, cap_jy, 0xFF3B30);
+    CHECK(hatrows > 60, "look navideno: gorro sobre la cabeza (%d pixeles rojos)", hatrows);
+    // una pose distinta (la ayuda de VIDEO) tambien lleva gorro
+    t->keys = 1 << SEL; run(300000 + 20000); t->keys = 0; run(400000);
+    capture("49_jr_navideno_ayuda");
+    {
+        int bad, opaque, hatpx;
+        jr_check_screen(rom, 1, bad, opaque, hatpx);
+        CHECK(opaque > 400 && bad == 0 && hatpx > 40, "navideno, ayuda: %d distintos de %d, gorro %d", bad, opaque, hatpx);
+    }
+    t->xmas = 0;
+}
 
 // ---- Jr. en la prueba de la GunCon: ayuda con SELECT largo y "no me dispares"
 static void jr_gun_tests() {
@@ -1064,6 +1124,7 @@ int main(int argc, char** argv) {
     pocket(0x20000000, 0);
     CHECK(mon_bad == 0, "%d cuadros mal formados al cambiar de 60 a 50 Hz", mon_bad);
     jr_tests(word);
+    jr_xmas_tests(word);
     jr_gun_tests();
     printf("%d comprobaciones, %d fallos\n", checks, fails);
     delete t;

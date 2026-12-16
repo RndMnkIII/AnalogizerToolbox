@@ -24,6 +24,9 @@ package jr_pkg;
     localparam [4:0] JR_AIM = 5'd19;
     localparam int JR_BASE_TILES = 205, JR_BASE_MAPS = 108;
     localparam int JR_FX_TILES = 31, JR_FX_MAPS = 23;
+    localparam int JR_XMAS_TILES = 210, JR_XMAS_MAPS = 108;
+    localparam int JR_XMAS_FX_TILES = 37, JR_XMAS_FX_MAPS = 22;
+    localparam int JR_WIN_W = 40, JR_WIN_H = 48, JR_UP = 8;   // ventana y filas por encima del cuerpo
     localparam [2:0] MO_BOB = 3'd0;
     localparam [2:0] MO_BREATHE = 3'd1;
     localparam [2:0] MO_SWAY = 3'd2;
@@ -75,6 +78,27 @@ package jr_pkg;
             4'd14: jr_rgb = 24'hFF55D6;
             4'd15: jr_rgb = 24'h3BD67F;
             default: jr_rgb = 24'h000000;
+        endcase
+    endfunction
+    // lo mismo para el look navideno: el hueco del cian lleva el rojo oscuro del gorro
+    function automatic [23:0] jr_rgb_x(input [3:0] n);
+        case (n)
+            4'd1: jr_rgb_x = 24'h0B0905;
+            4'd2: jr_rgb_x = 24'hFFC10E;
+            4'd3: jr_rgb_x = 24'hFF9800;
+            4'd4: jr_rgb_x = 24'hFFE94A;
+            4'd5: jr_rgb_x = 24'hFFFFFF;
+            4'd6: jr_rgb_x = 24'hFF5A5F;
+            4'd7: jr_rgb_x = 24'hFF3B30;
+            4'd8: jr_rgb_x = 24'h2F6BFF;
+            4'd9: jr_rgb_x = 24'hFF7EB6;
+            4'd10: jr_rgb_x = 24'h8FD8FF;
+            4'd11: jr_rgb_x = 24'hAEB7C9;
+            4'd12: jr_rgb_x = 24'h5D667A;
+            4'd13: jr_rgb_x = 24'hD50000;
+            4'd14: jr_rgb_x = 24'hFF55D6;
+            4'd15: jr_rgb_x = 24'h3BD67F;
+            default: jr_rgb_x = 24'h000000;
         endcase
     endfunction
 endpackage

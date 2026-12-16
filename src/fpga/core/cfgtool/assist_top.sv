@@ -3,7 +3,7 @@
 //
 //   help_ctrl     botones (SELECT largo), mensaje, maquina de escribir
 //   jr_anim       fotograma y movimiento de Jr.
-//   jr_layer      capa de sprites (Jr., 40x40)
+//   jr_layer      capa de sprites (Jr., 40x48; con 'xmas', el look navideno)
 //   bubble_layer  capa del globo y su texto
 //
 // Va entre los botones y menu_ctrl, y sobre la imagen de ui_top.  Las capas dan
@@ -33,6 +33,7 @@ module assist_top #(
     input  wire        pad_on,
     input  wire        gun_on,
     input  wire        pat_on,
+    input  wire        xmas,              // look navideno de Jr. (1 dic - 6 ene, lo decide xmas_date)
     input  wire        splash,
     input  wire [2:0]  page,
     input  wire [4:0]  cur,
@@ -68,7 +69,7 @@ module assist_top #(
     wire [4:0] fx_idx;
     wire signed [3:0] mx, my;
     jr_anim #(.TICK(TICK)) u_anim (
-        .clk(clk), .pose(pose), .talking(talking),
+        .clk(clk), .pose(pose), .talking(talking), .xmas(xmas),
         .map_idx(map_idx), .fx_idx(fx_idx), .mx(mx), .my(my)
     );
 
@@ -80,19 +81,19 @@ module assist_top #(
                                       : ($signed({1'b0, by_now + {2'b00, nr} + 5'd2, 3'b000}) - 10'sd36 + $signed({{6{my[3]}}, my}));
     wire signed [9:0] jx_now = JX0 + $signed({{6{mx[3]}}, mx});
 
-    reg        l_show = 1'b0;
+    reg        l_show = 1'b0, l_xmas = 1'b0;
     reg signed [9:0] l_jx = 10'sd0, l_jy = 10'sd0;
     reg [6:0]  l_map = 7'd0;
     reg [4:0]  l_fx = 5'd0, l_by = 5'd0;
     reg [2:0]  l_nr = 3'd2;
     reg [15:0] l_tbase = 16'd0;
     always @(posedge clk) if (fstart) begin
-        l_show <= show; l_jx <= jx_now; l_jy <= jy_now; l_map <= map_idx; l_fx <= fx_idx;
+        l_show <= show; l_xmas <= xmas; l_jx <= jx_now; l_jy <= jy_now; l_map <= map_idx; l_fx <= fx_idx;
         l_by <= by_now; l_nr <= nr; l_tbase <= tbase;
     end
 
-    // GunCon: un disparo da a Jr. si cae en su cuerpo (la ventana de 40x40 sin el
-    // margen vacio de los lados y de arriba), con 2 pixeles de holgura
+    // GunCon: un disparo da a Jr. si cae en su cuerpo (sin el margen vacio de los lados
+    // y de arriba, y sin el gorro), con 2 pixeles de holgura
     wire signed [11:0] ax  = $signed({3'b000, shot_x});
     wire signed [11:0] ay  = $signed({4'b0000, shot_y});
     wire signed [11:0] jx12 = {{2{l_jx[9]}}, l_jx};
@@ -104,7 +105,7 @@ module assist_top #(
     wire [23:0] j_rgb, b_rgb;
     wire        j_op, b_op;
     jr_layer u_jr (
-        .clk(clk), .x(x), .y(y), .show(l_show), .jx(l_jx), .jy(l_jy),
+        .clk(clk), .x(x), .y(y), .show(l_show), .jx(l_jx), .jy(l_jy), .xmas(l_xmas),
         .map_idx(l_map), .fx_idx(l_fx), .rgb(j_rgb), .op(j_op)
     );
     bubble_layer u_bub (
