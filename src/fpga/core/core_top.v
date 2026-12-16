@@ -560,6 +560,17 @@ wire        ui_de, ui_hs, ui_vs;
 wire [23:0] an_rgb;
 wire        an_hs, an_vs, an_hb, an_vb, an_cs_ext, an_csync;
 
+// Look navideno de Analogizer Jr.: del 1 de diciembre al 6 de enero segun la fecha que
+// la Pocket manda al arrancar el core (orden 0x0090); ver cfgtool/xmas_date.sv
+wire xmas_74, xmas_vid;
+xmas_date u_xmas (
+    .clk          ( clk_74a ),
+    .rtc_valid    ( rtc_valid ),
+    .rtc_date_bcd ( rtc_date_bcd ),
+    .xmas         ( xmas_74 )
+);
+synch_3 s_xmas(xmas_74, xmas_vid, clk_vid);
+
 ui_top u_ui (
     .clk_vid   ( clk_vid ),
     .rst       ( ~reset_vid_n ),
@@ -609,6 +620,7 @@ ui_top u_ui (
     .opt_cal_y    ( opt_cal_y ),
     .opt_light    ( opt_light ),
     .opt_help     ( opt_help ),
+    .xmas         ( xmas_vid ),
     .opt_hlang    ( opt_hlang ),
     .req_tgl      ( req_tgl ),
     .req_idx      ( req_idx ),

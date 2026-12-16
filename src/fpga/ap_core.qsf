@@ -774,6 +774,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/assist_top.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/help_ctrl.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jr_anim.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/jr_layer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/xmas_date.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/cfgtool/bubble_layer.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/joybus_tx.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/joybus_rx.sv

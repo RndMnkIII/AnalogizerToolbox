@@ -22,6 +22,7 @@ module jr_anim #(
     input  wire        clk,
     input  wire [4:0]  pose,
     input  wire        talking,
+    input  wire        xmas,             // look navideno (segunda mitad de las ROM)
     output wire [6:0]  map_idx,
     output wire [4:0]  fx_idx,
     output reg  signed [3:0] mx,
@@ -29,8 +30,8 @@ module jr_anim #(
 );
     import jr_pkg::*;
 
-    (* romstyle = "M10K" *) reg [7:0] ptr  [0:511];
-    (* romstyle = "M10K" *) reg [7:0] fptr [0:255];
+    (* romstyle = "M10K" *) reg [7:0] ptr  [0:1023];     // {look, pose, brazo, parpadeo, boca}
+    (* romstyle = "M10K" *) reg [7:0] fptr [0:511];      // {look, pose, fase}
     initial begin
         $readmemh(PTR_FILE, ptr);
         $readmemh(FXPTR_FILE, fptr);
@@ -74,8 +75,8 @@ module jr_anim #(
     //---------------------------------------------------------- fotograma
     reg [7:0] q_ptr, q_fptr;
     always @(posedge clk) begin
-        q_ptr  <= ptr[{pose, ph[0], blink & can_blink, tk}];
-        q_fptr <= fptr[{pose, ph}];
+        q_ptr  <= ptr[{xmas, pose, ph[0], blink & can_blink, tk}];
+        q_fptr <= fptr[{xmas, pose, ph}];
     end
     assign map_idx = q_ptr[6:0];
     assign fx_idx  = q_fptr[4:0];
