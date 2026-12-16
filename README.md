@@ -239,6 +239,30 @@ There is no interlacing with the scandoubler. To check YPbPr: select it, set SOG
 to ON, press X until NTSC or PAL and use the bars and the grid (the central box of
 alternating lines shows the interlacing).
 
+### Sprite test (YPbPr)
+
+The last option of the CRT list, **Sprite test: Jr. YPbPr**, moves copies of
+Analogizer Jr. over the Analogizer output (the Pocket screen shows the settings).
+Set the SOG switch to ON.
+
+| Button | Action |
+|---|---|
+| Left / Right | Mode: 480i, 576i, 480p, 576p |
+| Up / Down | Number of sprites, 1 to 16 |
+| A | Keep a 31 kHz mode / pause |
+| X | Background: grid with interlace box, moving bar, black |
+| Y | Speed, 1 to 3 pixels per field |
+| B | Back to the CRT tab |
+
+It starts in 480i. Going to 480p or 576p (31 kHz) asks first and, unless you press
+A within 10 s, goes back to the last 15 kHz mode. **31 kHz can damage a 15 kHz
+only CRT.**
+
+| Mode | H | V | Active | Pixel clock |
+|---|---|---|---|---|
+| NTSC 480i / 480p | 15.75 / 31.50 kHz | 59.99 Hz | 320 x 480 | 6 / 12 MHz |
+| PAL 576i / 576p | 15.63 / 31.25 kHz | 50.00 Hz | 320 x 576 | 6 / 12 MHz |
+
 ## Testing the G-Con45 light gun (GunCon)
 
 You need:
@@ -336,6 +360,9 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 - While the menu is open, the Toolbox ignores the buttons.
 
 ## What's new
+
+**Not released yet**
+- **Sprite test** on the CRT tab: Analogizer Jr. bouncing in 480i, 576i, 480p and 576p over YPbPr.
 
 **1.0.4** (2026-12-16)
 - **Christmas look for Analogizer Jr.**: from 1 December to 6 January he wears a Santa hat, with white
@@ -478,6 +505,7 @@ src/fpga/core/cfgtool/ui_view.sv      screen drawing
 src/fpga/core/cfgtool/ui_top.sv       menu, view and timing glue
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC and PAL
 src/fpga/core/cfgtool/test_pattern.sv test patterns
+src/fpga/core/cfgtool/sprite_test.sv  sprite test: its own 480i/480p/576i/576p video at 48 MHz
 src/fpga/core/cfgtool/splash_layer.sv splash screen
 src/fpga/core/cfgtool/gun_test.sv     GunCon test
 src/fpga/core/cfgtool/opt_regs.sv     Pocket menu settings (interact.json)
@@ -505,6 +533,7 @@ sim/run.sh                            full core simulation
 sim/mouse/run.sh                      PS/2 mouse test with the real SNAC module
 sim/gun/run.sh                        GunCon test with a light gun model
 sim/xmas/run.sh                       date rule of the Christmas look
+sim/sprite/run_sprite.sh              sprite test: timings and one frame of each mode
 ```
 
 The Pocket images are greyscale: there can be no colour there.
@@ -535,7 +564,7 @@ publishing the repository.
 
 All in simulation, with Verilator 5:
 
-- **Interface and timings** (`sim/ui/run_ui.sh`): 469 checks, no failures. With
+- **Interface and timings** (`sim/ui/run_ui.sh`): 533 checks, no failures. With
   Jr. off the screens are identical, pixel by pixel, to those without him; with
   him on, the bench checks the sprite against the tile model, the bubble, the
   buttons (long and short SELECT, A, B, cursor), the language, the GunCon hit
@@ -543,7 +572,10 @@ All in simulation, with Verilator 5:
   checked pixel by pixel against the tile data.
 - **Christmas date** (`sim/xmas/run.sh`): 15 checks, no failures: 30 Nov no; 1 Dec,
   24 Dec, 1 Jan and 6 Jan yes; 7 Jan no; no date from the Pocket, no change.
-- **Full core** (`sim/run.sh`): 2740 checks, no failures, with the APF bridge
+- **Sprite test** (`sim/sprite/run_sprite.sh`): 412 checks, no failures: line and
+  field rates, sync pulses, porches, half line between fields, black in blanking.
+  **Simulation only: not yet compiled with Quartus nor tried on a screen.**
+- **Full core** (`sim/run.sh`): 2773 checks, no failures, with the APF bridge
   peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
   the data table and the SNAC module are stand-ins.
 - **PS/2 mouse** (`sim/mouse/run.sh`): 126 checks, no failures, with the real SNAC
@@ -562,7 +594,7 @@ All in simulation, with Verilator 5:
   listing `jtpatreon` as a platform of the core works as the documentation says,
   nor whether the Pocket creates missing folders.
 
-**It compiles with Quartus Prime Lite 21.1 and meets timing (GitHub Actions). Testing on
+**Version 1.0.4 compiles with Quartus Prime Lite 21.1 and meets timing (GitHub Actions). Testing on
 hardware is still in progress.**
 
 ## Acknowledgements

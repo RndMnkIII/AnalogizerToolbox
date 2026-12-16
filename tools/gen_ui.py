@@ -406,9 +406,10 @@ ITEM_ROWS = [
     [9, 11, 13, 15, 17, 19],
     [9, 12, 15],
     [],
-    list(range(8, 18)),
+    list(range(8, 19)),     # 10 modos de video y la prueba de sprites
     [],                     # JT: dos columnas, las resuelve ui_view.sv
 ]
+SPR_ITEM = 10                                 # opcion de CRT: prueba de sprites
 BAR = [(2, 27), (2, 32), (2, 23), (2, 37), (2, 37), (2, 37), (2, 27), (2, 19)]
 SOG_COL = 28                                  # etiqueta "SOG ON/OFF": 9 columnas
 AB_COL = 34                                   # etiqueta A/B de la lista SNAC
@@ -534,9 +535,13 @@ def build_pages():
 
     # ---- CRT TEST
     s = pages[6]
-    for n, row in enumerate(ITEM_ROWS[6]):
+    for n, row in enumerate(ITEM_ROWS[6][:SPR_ITEM]):
         s.text(row, 5, VIDEO_MODES[n])
         sog_mark(s, row, VIDEO_SOG[n])
+    row = ITEM_ROWS[6][SPR_ITEM]
+    s.glyph(row, 3, "TRI_R", "CYAN")
+    s.text(row, 5, "Sprite test: Jr. YPbPr", "CYAN")
+    sog_mark(s, row, True)
     s.text(19, 3, "TIMING", "CYAN")
     s.glyph(19, 11, "TRI_L", "AMB")
     s.glyph(19, 33, "TRI_R", "AMB")
@@ -738,6 +743,44 @@ def build_gun_page():
     return s
 
 
+# --------------------------------------------------------- prueba de sprites
+# filas de los valores que escribe ui_view.sv, a partir de la columna SPR_COL
+SPR_ROWS = {"MODE": 9, "NUM": 11, "SPEED": 13, "BG": 15, "STATE": 17, "COUNT": 21, "BAR": 22, "WARN": 23}
+SPR_COL = 15
+
+
+def build_sprite_page():
+    """Pantalla de la Pocket mientras los sprites salen por el Analogizer."""
+    s = Screen()
+    s.block(1, 1, "LOGO", "LOGO")
+    s.block(1, 5, "TITLE", "TXT")
+    s.text(1, 32, "TOOLBOX", "AMB")
+    s.text(2, 24, "ANALOGUE POCKET", "GREY")
+    s.text(4, 3, "SPRITE TEST", "AMB")
+    s.text(5, 3, "Look at the Analogizer screen", "GREY")
+    s.frame(7, 1, 24, 38)
+    s.text(7, 3, " YPbPr OUTPUT ", "AMB")
+    for key, label in (("MODE", "MODE"), ("NUM", "SPRITES"), ("SPEED", "SPEED"),
+                       ("BG", "BACKGROUND"), ("STATE", "MOTION")):
+        s.text(SPR_ROWS[key], 4, label, "CYAN")
+    s.text(19, 4, "SOG SWITCH", "CYAN")
+    sog = "SOG ON"
+    s.glyph(19, SPR_COL, "DOT", "AMB")
+    s.text(19, SPR_COL + 2, sog, "AMB")
+    s.text(26, 2, "LEFT/RIGHT mode   UP/DOWN sprites", "GREY")
+    help_keys(s, [(["BTN_A"], "pause"), (["BTN_B"], "back"), (["BTN_X"], "backgnd"), (["BTN_Y"], "speed")])
+    return s
+
+
+def write_sprfont():
+    """Fuente de 1 bpp (128 caracteres) para el rotulo de sprite_test.sv."""
+    with (OUT / "data" / "sprfont.hex").open("w", newline="\n") as f:
+        for g in CHARS[:128]:
+            g = g or [[0] * 8 for _ in range(8)]
+            for row in g:
+                f.write(f"{sum(1 << x for x, v in enumerate(row) if v):02X}\n")
+
+
 # ----------------------------------------------------------------- salidas
 def write_charrom():
     with (OUT / "data" / "charrom.hex").open("w", newline="\n") as f:
@@ -789,6 +832,10 @@ def write_package():
     for name, val in (("ROW0", JT_ROW0), ("NOTE", JT_NOTE)):
         lines.append(f"    localparam [4:0] JTP_{name} = 5'd{val};")
     lines.append(f"    localparam [4:0] INFO_DIRTY = 5'd{INFO_DIRTY_ROW};")
+    for name, row in SPR_ROWS.items():
+        lines.append(f"    localparam [4:0] SPR_{name} = 5'd{row};")
+    lines.append(f"    localparam [5:0] SPR_COL = 6'd{SPR_COL};")
+    lines.append(f"    localparam [4:0] SPR_ITEM = 5'd{SPR_ITEM};")
     lines.append(f"    localparam [5:0] INFO_COL = 6'd{INFO_COL};")
     lines.append(f"    localparam [5:0] SOG_COL = 6'd{SOG_COL};")
     lines.append(f"    localparam [5:0] AB_COL  = 6'd{AB_COL};")
@@ -854,8 +901,9 @@ def write_package():
 def main():
     build_charset()
     pages = (build_pages() + [build_messages()] + build_notices() + [build_gun_page()]
-             + build_info_pages() + [build_jt_page()])
+             + build_info_pages() + [build_jt_page(), build_sprite_page()])
     write_charrom()
+    write_sprfont()
     write_palette()
     write_pages(pages)
     write_package()

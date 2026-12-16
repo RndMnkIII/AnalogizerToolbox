@@ -473,6 +473,32 @@ module tb_core;
         end
     end
 
+    //----------------------------------- prueba de sprites: lo que sale al DAC
+    // periodo (en ciclos de 48 MHz) de los pulsos de sincronismo de linea en el pin
+    integer sp_t = 0, sp_fall = 0, sp_period = 0, sp_px = 0, sp_blank_bad = 0;
+    reg     sp_q = 1;
+    always @(posedge dut.clk_sys48) begin
+        sp_t <= sp_t + 1;
+        sp_q <= dut.cart_tran_bank3[0];
+        if (sp_q === 1'b1 && dut.cart_tran_bank3[0] === 1'b0) begin
+            sp_period <= sp_t - sp_fall; sp_fall <= sp_t;
+        end
+        // durante la prueba: color en la imagen y negro en el borrado a la entrada del DAC
+        if (dut.spr_on48 && dut.analogizer.ANALOGIZER_DE === 1'b1 &&
+            {dut.analogizer.R_fix, dut.analogizer.G_fix, dut.analogizer.B_fix} != 24'd0)
+            sp_px <= sp_px + 1;
+        if (dut.spr_on48 && dut.analogizer.ANALOGIZER_DE === 1'b0 &&
+            {dut.analogizer.R_fix, dut.analogizer.G_fix, dut.analogizer.B_fix} != 24'd0)
+            sp_blank_bad <= sp_blank_bad + 1;
+    end
+    task sync_window;                    // cuenta los pulsos del pin durante 34 ms
+        begin
+            cs_count = 0; #100_000;
+            p_eq = 0; p_line = 0; p_broad = 0; p_odd = 0; sp_px = 0; sp_blank_bad = 0;
+            cs_count = 1; #34_000_000; cs_count = 0;
+        end
+    endtask
+
     //------------------------------------------------------------ escenarios
     function [31:0] file_le(input dummy);
         file_le = {fbytes[3], fbytes[2], fbytes[1], fbytes[0]};
@@ -926,6 +952,36 @@ module tb_core;
         check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 1) && jt_be(0) === 32'hC080_3000,
               "cada uno con lo suyo");
 
+        $display("== 12. Prueba de sprites por YPbPr hasta los pines del DAC");
+        press(K_L1); press(K_UP); press(K_A); #30_000_000;   // CRT, ultima opcion
+        check(`PAGE == 6 && `CUR == 10, "opcion de sprites");
+        accept_notice; #30_000_000;
+        check(dut.u_ui.u_menu.spr_on === 1'b1 && dut.spr_on48 === 1'b1, "prueba de sprites en marcha");
+        check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1,
+              "YPbPr y Analogizer activo");
+        sync_window;
+        $display("   480i: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+                 p_eq, p_line, p_broad, p_odd, sp_period);
+        check(p_odd == 0 && p_eq > 10 && p_broad > 10 && p_line > 400, "sincronismo 480i en el pin");
+        check(sp_period == 381 * 8, "linea de 480i");
+        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en 480i");
+
+        press(K_RIGHT); press(K_RIGHT); press(K_A); press(K_A); #60_000_000;   // 576i, 480p
+        check(dut.u_ui.u_menu.spr_sel == 2 && !dut.u_ui.u_menu.counting, "480p confirmado");
+        sync_window;
+        // a 31 kHz el pulso de linea mide lo que uno de igualacion a 15 kHz
+        $display("   480p: linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+                 p_eq, p_broad, p_odd, sp_period);
+        check(p_odd == 0 && p_line == 0 && p_broad >= 10 && p_eq > 900, "sincronismo 480p en el pin");
+        check(sp_period == 381 * 4, "linea de 480p");
+        check(sp_px > 200_000 && sp_blank_bad == 0, "imagen y borrado en 480p");
+
+        press(K_B); #30_000_000;
+        check(dut.u_ui.u_menu.spr_on === 1'b0 && dut.spr_on48 === 1'b0, "sale de la prueba");
+        accept_notice;
+        sync_window;
+        check(p_odd == 0 && p_line > 400, "vuelve el video del menu");
+
         $display("%0d comprobaciones, %0d fallos", checks, errors);
         $finish;
     end
@@ -937,7 +993,7 @@ module tb_core;
     end
 
     initial begin
-        #(64'd6_000_000_000);
+        #(64'd9_000_000_000);
         $display("TIMEOUT global"); $finish;
     end
 endmodule

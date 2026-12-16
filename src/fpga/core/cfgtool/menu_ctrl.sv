@@ -95,6 +95,15 @@ module menu_ctrl
     output reg         vp_sog,        // hay que mover el interruptor SOG
     output reg         vp_freq,       // cambia entre 15 y 31 kHz
     output reg         vp_ask,        // 1: A aplica y B cancela; 0: solo informa
+    output wire        vp_31k,        // el modo al que se pasa es de 31 kHz
+
+    // prueba de sprites por YPbPr (ver sprite_test.sv)
+    output reg         spr_on,
+    output reg  [1:0]  spr_sel,       // 0 480i, 1 576i, 2 480p, 3 576p
+    output reg  [4:0]  spr_num,       // sprites, 1..16
+    output reg  [1:0]  spr_speed,     // 1..3
+    output reg  [1:0]  spr_bg,        // 0 rejilla, 1 barra, 2 negro
+    output reg         spr_pause,
 
     // prueba de la GunCon (ver gun_test.sv)
     output reg         gun_on,
@@ -131,6 +140,7 @@ module menu_ctrl
 
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
                      NT_STOP = 3'd3, NT_VIDEO = 3'd4, NT_GUN = 3'd5;
+    localparam [4:0] CUR_SPR = 5'd10;          // opcion de CRT tras los 10 modos
 
     // La GunCon necesita que la imagen empiece antes en NTSC para que quede
     // tiempo de leerla entre la ultima linea y el sincronismo vertical (los
@@ -168,6 +178,11 @@ module menu_ctrl
     reg [2:0]  kept_tmode = 3'd0;
     reg [23:0] sec_cnt = 24'd0;
 
+    // prueba de sprites: ultimo modo confirmado y el que pide el aviso
+    reg [1:0]  spr_kept = 2'd0;
+    reg [1:0]  spr_next = 2'd0;
+    reg        vp_spr = 1'b0;        // el aviso de video es de esta prueba
+
     reg        leave_prev = 1'b0;    // hacia donde se iba al salir de PADS
 
     initial begin
@@ -180,6 +195,8 @@ module menu_ctrl
         gun_on = 1'b0; gun_arm = 1'b0; gun_clr = 1'b0;
         req_tgl = 1'b0; req_idx = 4'd0; req_data = 32'd0;
         info_on = 1'b0; disk_ok = 1'b0; disk_word = 32'd0;
+        spr_on = 1'b0; spr_sel = 2'd0; spr_num = 5'd4; spr_speed = 2'd1;
+        spr_bg = 2'd0; spr_pause = 1'b0;
         jt_vsel = 4'd0; jt_ssel = 4'd0; jt_ok = 1'b0; jt_disk = 32'd0;
     end
 
@@ -322,6 +339,11 @@ module menu_ctrl
 
     wire [3:0] jt_prev  = (jt_vsel == JV_OFF) ? 4'd0 : jt_vsel;
 
+    // prueba de sprites: modo al que se va con izquierda / derecha
+    wire [1:0] spr_step = k_prev ? spr_sel - 2'd1 : spr_sel + 2'd1;
+    wire       spr_sog  = !(out_on && sog_of(out_video));         // falta poner SOG
+    assign     vp_31k   = vp_spr ? spr_next[1] : is_31k(vp_mode);
+
     // abre el aviso de cambio de modo, solo si cambia algo de lo que avisar
     task video_notice(input [3:0] to, input sog_chg, input freq_chg, input ask);
         if (sog_chg || freq_chg) begin
@@ -330,6 +352,21 @@ module menu_ctrl
             vp_sog  <= sog_chg;
             vp_freq <= freq_chg;
             vp_ask  <= ask;
+            vp_spr  <= 1'b0;
+        end
+    endtask
+
+    // pantalla de sprites: empieza siempre en 480i (15 kHz)
+    task spr_start;
+        begin
+            spr_on <= 1'b1; spr_sel <= 2'd0; spr_kept <= 2'd0; spr_pause <= 1'b0;
+            counting <= 1'b0;
+        end
+    endtask
+
+    task start_count;
+        begin
+            counting <= 1'b1; sec_cnt <= 24'd0; sec_left <= VT_SECONDS;
         end
     endtask
 
@@ -352,7 +389,11 @@ module menu_ctrl
             if (sec_cnt == VT_SECOND - 24'd1) begin
                 sec_cnt  <= 24'd0;
                 sec_left <= sec_left - 4'd1;
-                if (sec_left == 4'd1) begin
+                if (sec_left == 4'd1 && spr_on) begin
+                    counting <= 1'b0;
+                    spr_sel  <= spr_kept;          // vuelta a los 15 kHz
+                    if (notice == NT_VIDEO) notice <= NT_NONE;
+                end else if (sec_left == 4'd1) begin
                     counting <= 1'b0;
                     vt_on    <= kept_on;
                     vt_video <= kept_video;
@@ -382,6 +423,8 @@ module menu_ctrl
             kept_on <= 1'b0; kept_tmode <= 3'd0; counting <= 1'b0;
             notice <= NT_NONE; vp_ask <= 1'b0;
             gun_on <= 1'b0; info_on <= 1'b0; ref_load <= 1'b0;
+            spr_on <= 1'b0; spr_sel <= 2'd0; spr_kept <= 2'd0; spr_num <= 5'd4;
+            spr_speed <= 2'd1; spr_bg <= 2'd0; spr_pause <= 1'b0; vp_spr <= 1'b0;
         end else if (!inited) begin
             if (loaded_s) begin
                 inited   <= 1'b1;
@@ -415,7 +458,14 @@ module menu_ctrl
             if (k_a) begin
                 notice <= NT_NONE;
                 if (notice == NT_PAD) pad_on <= 1'b1;
-                if (notice == NT_VIDEO && vp_ask) try_video(vp_mode);
+                if (notice == NT_VIDEO && vp_ask) begin
+                    if (!vp_spr)      try_video(vp_mode);
+                    else if (!spr_on) spr_start;
+                    else begin                     // a 31 kHz, con su plazo
+                        spr_sel <= spr_next;
+                        start_count;
+                    end
+                end
                 if (notice == NT_GUN && !gun_31k) begin
                     gun_on <= 1'b1;
                     tmode  <= gun_pal ? 3'd3 : 3'd1;
@@ -458,6 +508,31 @@ module menu_ctrl
                 gun_clr <= 1'b1;
                 req_tgl <= ~req_tgl; req_idx <= OPT_CAL; req_data <= 32'd0;
             end
+        end else if (spr_on) begin
+            //------------------------------------------ prueba de sprites
+            if (k_b) begin
+                spr_on <= 1'b0; counting <= 1'b0;
+                if (out_on)                        // de vuelta al modo anterior
+                    video_notice(out_video, !sog_of(out_video),
+                                 is_31k(out_video) != spr_sel[1], 1'b0);
+            end else if (k_a) begin
+                if (counting) begin counting <= 1'b0; spr_kept <= spr_sel; end
+                else spr_pause <= ~spr_pause;
+            end else if (k_prev || k_next) begin
+                if (spr_step[1] && !spr_sel[1]) begin     // de 15 a 31 kHz: preguntar
+                    video_notice(4'd2, 1'b0, 1'b1, 1'b1);
+                    vp_spr <= 1'b1; spr_next <= spr_step;
+                end else begin
+                    spr_sel <= spr_step;
+                    if (!spr_step[1]) begin counting <= 1'b0; spr_kept <= spr_step; end
+                    else if (counting) start_count;       // aun sin confirmar
+                    else spr_kept <= spr_step;
+                end
+            end
+            if (k_up   && spr_num < 5'd16) spr_num <= spr_num + 5'd1;
+            if (k_down && spr_num > 5'd1)  spr_num <= spr_num - 5'd1;
+            if (k_x) spr_bg    <= (spr_bg == 2'd2) ? 2'd0 : spr_bg + 2'd1;
+            if (k_y) spr_speed <= (spr_speed == 2'd3) ? 2'd1 : spr_speed + 2'd1;
         end else if (pat_on) begin
             //------------------------------------------ cartas a pantalla completa
             if (k_b)    pat_on     <= 1'b0;
@@ -501,6 +576,15 @@ module menu_ctrl
                 if (page == PG_PAD) begin
                     if (snac == 5'd0) pad_on <= 1'b1;
                     else              notice <= NT_PAD;
+                end else if (page == PG_VTEST && cur == CUR_SPR) begin // sprites
+                    if (counting) begin            // prueba de video sin confirmar: fuera
+                        counting <= 1'b0;
+                        vt_on <= kept_on; vt_video <= kept_video; tmode <= kept_tmode;
+                    end
+                    if (spr_sog || live31) begin
+                        video_notice(4'd2, spr_sog, live31, 1'b1);
+                        vp_spr <= 1'b1; spr_next <= 2'd0;
+                    end else spr_start;
                 end else if (page == PG_VTEST) begin
                     if (counting && sel_v == vt_video) begin           // confirmar
                         counting <= 1'b0;

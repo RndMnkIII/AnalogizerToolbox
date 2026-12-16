@@ -548,6 +548,12 @@ wire        pad_on, vt_on;
 wire [4:0]  snac_sel;
 wire [3:0]  asg_sel, vt_video;
 
+// prueba de sprites por YPbPr
+wire        spr_on, spr_pause;
+wire [1:0]  spr_mode, spr_speed, spr_bg;
+wire [4:0]  spr_num;
+wire [3:0]  spr_sec;
+
 // prueba de la GunCon
 wire        gun_on, gun_poll_tgl, gun_csync;
 wire [3:0]  gun_video;
@@ -600,6 +606,13 @@ ui_top u_ui (
     .assign_out   ( asg_sel ),
     .vt_on        ( vt_on ),
     .vt_video     ( vt_video ),
+    .spr_on       ( spr_on ),
+    .spr_mode     ( spr_mode ),
+    .spr_num      ( spr_num ),
+    .spr_speed    ( spr_speed ),
+    .spr_bg       ( spr_bg ),
+    .spr_pause    ( spr_pause ),
+    .spr_sec      ( spr_sec ),
     .gun_on       ( gun_on ),
     .gun_video    ( gun_video ),
     .gun_poll_tgl ( gun_poll_tgl ),
@@ -672,16 +685,17 @@ assign video_vs           = apf_vs;
 //   * CRT: ademas el modo que se esta probando.
 //   * GunCon: SNAC PSX (conf. B) y el modo de video que ya se estaba viendo;
 //     el sincronismo para la pistola sale ademas por el puerto link.
+//   * Sprites: YPbPr, y el video lo genera sprite_test.sv en lugar del menu.
 wire reset48_n;
 synch_3 s04(reset_n, reset48_n, clk_sys48);
 
 // ordenes del menu (clk_vid -> clk_74a): se aceptan cuando llevan quietas 8 ciclos
-wire [19:0] ctl_vid = {gun_on, gun_video, pad_on, vt_on, snac_sel, asg_sel, vt_video};
-wire [19:0] ctl_sync;
-synch_3 #(.WIDTH(20)) s09(ctl_vid, ctl_sync, clk_74a);
+wire [20:0] ctl_vid = {spr_on, gun_on, gun_video, pad_on, vt_on, snac_sel, asg_sel, vt_video};
+wire [20:0] ctl_sync;
+synch_3 #(.WIDTH(21)) s09(ctl_vid, ctl_sync, clk_74a);
 
-reg [19:0] ctl_q = 20'd0;
-reg [19:0] ctl = 20'd0;
+reg [20:0] ctl_q = 21'd0;
+reg [20:0] ctl = 21'd0;
 reg [2:0]  ctl_cnt = 3'd0;
 always @(posedge clk_74a) begin
     ctl_q <= ctl_sync;
@@ -690,6 +704,7 @@ always @(posedge clk_74a) begin
     else                      ctl <= ctl_q;
 end
 
+wire       t_spr  = ctl[20];
 wire       t_gun  = ctl[19];
 wire [3:0] t_gvid = ctl[18:15];
 wire       t_pad  = ctl[14];
@@ -699,8 +714,8 @@ wire [3:0] t_asg  = ctl[7:4];
 wire [3:0] t_vid  = ctl[3:0];
 
 wire       t_n64   = t_pad && (t_snac == 5'h15);
-wire       t_ena   = t_gun | t_vt | (t_pad && (t_snac != 5'd0)) | cfg_boot_word[5];
-wire [3:0] t_video = t_gun ? t_gvid : t_vt ? t_vid :
+wire       t_ena   = t_spr | t_gun | t_vt | (t_pad && (t_snac != 5'd0)) | cfg_boot_word[5];
+wire [3:0] t_video = t_spr ? 4'd2 : t_gun ? t_gvid : t_vt ? t_vid :
                      cfg_boot_word[5] ? cfg_boot_word[13:10] : 4'd0;
 wire [4:0] t_type  = t_gun ? 5'h11 : (t_pad && !t_n64) ? t_snac : 5'd0;
 wire [31:0] an_word = {cfg_boot_word[31:14], t_video, (t_pad ? t_asg : 4'd0), t_ena, t_type};
@@ -814,6 +829,56 @@ always @(posedge clk_sys48) begin
     an_ce_pix <= pix_s[1] ^ pix_s[0];
 end
 
+//------------------------------------------------------------- prueba de sprites
+// Genera su propio video (480i/480p/576i/576p) en clk_sys48.  Las ordenes
+// vienen de clk_vid (mismo PLL, relojes analizados juntos).
+reg        spr_on48 = 1'b0, spr_pause48 = 1'b0;
+reg [1:0]  spr_mode48 = 2'd0, spr_speed48 = 2'd1, spr_bg48 = 2'd0;
+reg [4:0]  spr_num48 = 5'd4;
+reg [3:0]  spr_sec48 = 4'd0;
+always @(posedge clk_sys48) begin
+    spr_on48    <= spr_on;
+    spr_mode48  <= spr_mode;
+    spr_num48   <= spr_num;
+    spr_speed48 <= spr_speed;
+    spr_bg48    <= spr_bg;
+    spr_pause48 <= spr_pause;
+    spr_sec48   <= spr_sec;
+end
+wire xmas48;
+synch_3 s_xmas48(xmas_74, xmas48, clk_sys48);
+
+wire        spr_ce, spr_hs, spr_vs, spr_hb, spr_vb, spr_cs;
+wire [23:0] spr_rgb;
+sprite_test u_sprites (
+    .clk    ( clk_sys48 ),
+    .on     ( spr_on48 ),
+    .mode   ( spr_mode48 ),
+    .num    ( spr_num48 ),
+    .speed  ( spr_speed48 ),
+    .bg     ( spr_bg48 ),
+    .pause  ( spr_pause48 ),
+    .sec    ( spr_sec48 ),
+    .xmas   ( xmas48 ),
+    .ce_pix ( spr_ce ),
+    .rgb    ( spr_rgb ),
+    .hs     ( spr_hs ),
+    .vs     ( spr_vs ),
+    .hblank ( spr_hb ),
+    .vblank ( spr_vb ),
+    .csync  ( spr_cs )
+);
+
+// lo que entra al Analogizer: el menu o la prueba de sprites
+wire [23:0] az_rgb = spr_on48 ? spr_rgb : an_rgb;
+wire        az_hs  = spr_on48 ? spr_hs  : an_hs;
+wire        az_vs  = spr_on48 ? spr_vs  : an_vs;
+wire        az_hb  = spr_on48 ? spr_hb  : an_hb;
+wire        az_vb  = spr_on48 ? spr_vb  : an_vb;
+wire        az_cse = spr_on48 ? 1'b1    : an_cs_ext;
+wire        az_cs  = spr_on48 ? spr_cs  : an_csync;
+wire        az_ce  = spr_on48 ? spr_ce  : an_ce_pix;
+
 // fase de subportadora (Fsc / 48 MHz * 2^40) y ventana del burst para Y/C
 localparam [39:0] CHROMA_NTSC = 40'd81994830195;    // 3,579545 MHz
 localparam [39:0] CHROMA_PAL  = 40'd101558653516;   // 4,433619 MHz
@@ -841,15 +906,15 @@ openFPGA_Pocket_Analogizer #(
     .i_jb_bank0_low    ( n64_bk0 ),
 
     .video_clk         ( clk_sys48 ),
-    .R                 ( an_rgb[23:16] ),
-    .G                 ( an_rgb[15:8] ),
-    .B                 ( an_rgb[7:0] ),
-    .Hblank            ( an_hb ),
-    .Vblank            ( an_vb ),
-    .Hsync             ( an_hs ),
-    .Vsync             ( an_vs ),
-    .i_csync_ext_ena   ( an_cs_ext ),
-    .i_csync_ext       ( an_csync ),
+    .R                 ( az_rgb[23:16] ),
+    .G                 ( az_rgb[15:8] ),
+    .B                 ( az_rgb[7:0] ),
+    .Hblank            ( az_hb ),
+    .Vblank            ( az_vb ),
+    .Hsync             ( az_hs ),
+    .Vsync             ( az_vs ),
+    .i_csync_ext_ena   ( az_cse ),
+    .i_csync_ext       ( az_cs ),
 
     .bridge_endian_little      ( 1'b1 ),            // la palabra va ya en orden
     .bridge_addr               ( 32'hF700_0000 ),
@@ -872,7 +937,7 @@ openFPGA_Pocket_Analogizer #(
     .CHROMA_MUL        ( 5'd0 ),
     .PALFLAG           ( an_pal ),
 
-    .ce_pix            ( an_ce_pix ),
+    .ce_pix            ( az_ce ),
     .scandoubler       ( 1'b1 ),
 
     .p1_btn_state      ( sn_p1 ),

@@ -164,6 +164,12 @@ def build():
             ("point", "X changes the timing. B shows full-screen test patterns. Y marks the mode you see; START saves it.",
              "X cambia la temporización. B muestra cartas de ajuste a pantalla completa. Y marca el modo que ves; START lo guarda.")]
 
+    h[("CRT", 10)] = [
+        ("cheer", "Jr. bouncing on YPbPr: 480i, 576i, 480p and 576p. SOG switch ON.",
+         "Jr. rebotando en YPbPr: 480i, 576i, 480p y 576p. Interruptor SOG en ON."),
+        ("point", "Left/right: mode. Up/down: sprites. A pauses, B leaves. 480p/576p are 31 kHz.",
+         "Izq./der.: modo. Arriba/abajo: sprites. A pausa, B sale. 480p/576p son 31 kHz.")]
+
     # --------------------------------------------------------------------- JT
     jt_note = ("idea", "This tab is independent: changing VIDEO or SNAC on the other tabs changes nothing here.",
                "Esta pestaña es independiente: cambiar VIDEO o SNAC en las otras no cambia nada aquí.")

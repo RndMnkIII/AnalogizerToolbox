@@ -7,7 +7,8 @@
 //
 // Paginas de la ROM: 0..6 pestanas, 7 mensajes de estado, 8..12 avisos,
 // 13 prueba de la GunCon (sus valores los pone gun_test.sv), 14 resumen del
-// fichero, 15 resumen cuando el fichero no existe y 16 pestana JT.
+// fichero, 15 resumen cuando el fichero no existe, 16 pestana JT y 17 prueba
+// de sprites.
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -58,6 +59,13 @@ module ui_view
     input  wire        vp_sog,
     input  wire        vp_freq,
     input  wire        vp_ask,
+    input  wire        vp_31k,        // el modo al que se pasa es de 31 kHz
+    input  wire        spr_on,        // prueba de sprites
+    input  wire [1:0]  spr_sel,       // 0 480i, 1 576i, 2 480p, 3 576p
+    input  wire [4:0]  spr_num,
+    input  wire [1:0]  spr_speed,
+    input  wire [1:0]  spr_bg,
+    input  wire        spr_pause,
     input  wire        gun_on,
     input  wire        gun_31k,       // el modo marcado no vale para la GunCon
 
@@ -91,7 +99,7 @@ module ui_view
     localparam [2:0] NT_NONE = 3'd0, NT_SNAC = 3'd1, NT_PAD = 3'd2,
                      NT_VIDEO = 3'd4, NT_GUN = 3'd5;
     localparam [4:0] ROM_GUN = 5'd13, ROM_INFO = 5'd14, ROM_NOFILE = 5'd15,
-                     ROM_JT = 5'd16;
+                     ROM_JT = 5'd16, ROM_SPR = 5'd17;
     localparam [3:0] NONE = 4'hF;
     localparam [4:0] STATUS_ROW = 5'd28;
 
@@ -206,6 +214,15 @@ module ui_view
     localparam [8*38-1:0] T_JVOFF  = "Video off                             ";
     localparam [8*38-1:0] T_NOJT   = "Not found: save it in the JT tab      ";
     localparam [8*38-1:0] T_JTSEEN = "crtcfg.bin found: see the JT tab      ";
+    localparam [8*38-1:0] T_S480I  = "NTSC 480i 15.7kHz 60Hz                ";
+    localparam [8*38-1:0] T_S576I  = "PAL  576i 15.6kHz 50Hz                ";
+    localparam [8*38-1:0] T_S480P  = "NTSC 480p 31.5kHz 60Hz                ";
+    localparam [8*38-1:0] T_S576P  = "PAL  576p 31.3kHz 50Hz                ";
+    localparam [8*38-1:0] T_SGRID  = "GRID + INTERLACE BOX                  ";
+    localparam [8*38-1:0] T_SBAR   = "MOVING BAR                            ";
+    localparam [8*38-1:0] T_SBLACK = "BLACK                                 ";
+    localparam [8*38-1:0] T_SRUN   = "RUNNING                               ";
+    localparam [8*38-1:0] T_SPAUSE = "PAUSED                                ";
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
                           TM2 = "NTSC 480i 59.99Hz", TM3 = "PAL  288p 50.08Hz",
@@ -247,7 +264,7 @@ module ui_view
     endfunction
 
     //----------------------------------------------------------- etapa 0: ROM
-    (* romstyle = "M10K" *) reg [15:0] pages [0:17*2048-1];
+    (* romstyle = "M10K" *) reg [15:0] pages [0:18*2048-1];
     initial $readmemh(PAGES_FILE, pages);
 
     reg [5:0]  col = 6'd0;
@@ -305,7 +322,7 @@ module ui_view
                 cp_page = {2'd0, PG_SNAC};
                 cp_row  = item_row(PG_SNAC, sn_now[4:0]); cp_col = col - 6'd3;
             end
-        end else if (gun_on) begin
+        end else if (gun_on || spr_on) begin
             copy = 1'b0;                              // pantalla entera aparte
         end else if (info_on) begin
             // los nombres salen de las listas de cada pestana (columna 5)
@@ -356,6 +373,7 @@ module ui_view
     wire [4:0]  tab_page = (page == PG_JT) ? ROM_JT : {2'd0, page};
     wire [15:0] rom_addr = copy    ? {cp_page, cp_cell} :
                            gun_on  ? {ROM_GUN, cell_i}  :
+                           spr_on  ? {ROM_SPR, cell_i}  :
                            info_on ? {disk_ok ? ROM_INFO : ROM_NOFILE, cell_i} :
                                      {tab_page, cell_i};
 
@@ -366,6 +384,7 @@ module ui_view
     reg [2:0]  page_q;
     reg        box_q;
     reg        gun_q;
+    reg        spr_q;
     reg        info_q;
     reg        valid_q = 1'b0;
 
@@ -377,6 +396,7 @@ module ui_view
         page_q  <= page;
         box_q   <= in_box;
         gun_q   <= gun_on;
+        spr_q   <= spr_on;
         info_q  <= info_on;
         valid_q <= 1'b1;
 
@@ -588,14 +608,14 @@ module ui_view
                 end
                 if (row_q == 5'd16 && col_q >= 6'd4 && col_q <= 6'd34) begin
                     ti = col_q - 6'd4;
-                    ch = txt(vp_freq ? ((vp_mode >= 4'd5) ? T_VPTO31 : T_VPTO15)
-                                     : ((vp_mode >= 4'd5) ? T_VPAT31 : T_VPAT15), ti);
+                    ch = txt(vp_freq ? (vp_31k ? T_VPTO31 : T_VPTO15)
+                                     : (vp_31k ? T_VPAT31 : T_VPAT15), ti);
                     pal = vp_freq ? PL_TXT : PL_GREY;
                 end
                 if (row_q == 5'd18 && vp_freq && col_q >= 6'd4 && col_q <= 6'd35) begin
                     ti = col_q - 6'd4;
-                    ch = txt((vp_mode >= 4'd5) ? T_VPDMG : T_VPBACK, ti);
-                    pal = (vp_mode >= 4'd5) ? PL_RED : PL_AMB;
+                    ch = txt(vp_31k ? T_VPDMG : T_VPBACK, ti);
+                    pal = vp_31k ? PL_RED : PL_AMB;
                 end
                 // solo informa: "A OK" en lugar de "A apply  B cancel"
                 if (!vp_ask && row_q == 5'd21 && col_q >= 6'd8 && col_q <= 6'd24)
@@ -604,6 +624,51 @@ module ui_view
 
         end else if (gun_q) begin
             if (gun_hit) {pal, ch} = gun_cell;
+
+        end else if (spr_q) begin
+            //-------------------------------- valores de la prueba de sprites
+            if (col_q >= SPR_COL && col_q <= 6'd37) begin
+                ti = col_q - SPR_COL;
+                case (row_q)
+                    SPR_MODE: begin
+                        ch = txt((spr_sel == 2'd0) ? T_S480I : (spr_sel == 2'd1) ? T_S576I :
+                                 (spr_sel == 2'd2) ? T_S480P : T_S576P, ti);
+                        pal = PL_AMB;
+                    end
+                    SPR_NUM: begin
+                        // 1..16, pegado a la izquierda
+                        if (ti == 6'd0) ch = (spr_num >= 5'd10) ? "1" : 8'h30 + {3'd0, spr_num};
+                        if (ti == 6'd1) ch = (spr_num >= 5'd10) ? 8'h30 + {3'd0, spr_num - 5'd10} : 8'h20;
+                        pal = PL_TXT;
+                    end
+                    SPR_SPEED: begin
+                        if (ti == 6'd0) ch = 8'h30 + {6'd0, spr_speed};
+                        pal = PL_TXT;
+                    end
+                    SPR_BG: begin
+                        ch = txt((spr_bg == 2'd0) ? T_SGRID : (spr_bg == 2'd1) ? T_SBAR : T_SBLACK, ti);
+                        pal = PL_TXT;
+                    end
+                    SPR_STATE: begin
+                        ch = txt(spr_pause ? T_SPAUSE : T_SRUN, ti);
+                        pal = spr_pause ? PL_AMB : PL_TXT;
+                    end
+                    default: ;
+                endcase
+            end
+            if (row_q == SPR_COUNT && counting && col_q >= 6'd3 && col_q <= 6'd36) begin
+                ti = col_q - 6'd3; ch = txt(T_COUNT, ti); pal = PL_AMB;
+                if (col_q == 6'd27) ch = sec_t;
+                if (col_q == 6'd28) ch = sec_u;
+            end
+            if (row_q == SPR_BAR && counting && col_q >= 6'd3 && col_q <= 6'd22) begin
+                ti  = col_q - 6'd3;
+                ch  = (ti < {1'b0, sec_left, 1'b0}) ? CH_BAR_ON : CH_BAR_OFF;
+                pal = (ti < {1'b0, sec_left, 1'b0}) ? PL_AMB : PL_LINE;
+            end
+            if (row_q == SPR_WARN && spr_sel[1] && col_q >= 6'd3 && col_q <= 6'd36) begin
+                ti = col_q - 6'd3; ch = txt(T_VPDMG, ti); pal = PL_AMB;
+            end
 
         end else if (info_q) begin
             //-------------------------------- resumen de analogizer.bin
@@ -699,7 +764,8 @@ module ui_view
                 else if (col_q > bar0 && col_q < bar1) pal = PL_SEL;
             end
             //-------------------------------- opcion marcada
-            if (is_item && col_q == radio_col && page_q != PG_GENERAL) begin
+            if (is_item && col_q == radio_col && page_q != PG_GENERAL &&
+                !(page_q == PG_VTEST && item == SPR_ITEM)) begin
                 ch  = is_sel ? CH_RADIO_ON : CH_RADIO_OFF;
                 pal = on_cur ? PL_SEL : is_sel ? PL_AMB : PL_GREY;
             end

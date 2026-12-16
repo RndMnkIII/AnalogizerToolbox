@@ -240,6 +240,30 @@ Con scandoubler no hay entrelazado. Para comprobar YPbPr: selecciónalo, pon SOG
 ON, pulsa X hasta NTSC o PAL y usa las barras y la rejilla (el recuadro central
 de rayas alternas sirve para ver el entrelazado).
 
+### Prueba de sprites (YPbPr)
+
+La última opción de la lista CRT, **Sprite test: Jr. YPbPr**, mueve copias de
+Analogizer Jr. por la salida del Analogizer (la pantalla de la Pocket muestra los
+ajustes). Pon el interruptor SOG en ON.
+
+| Botón | Acción |
+|---|---|
+| Izquierda / Derecha | Modo: 480i, 576i, 480p, 576p |
+| Arriba / Abajo | Número de sprites, de 1 a 16 |
+| A | Confirmar un modo de 31 kHz / pausa |
+| X | Fondo: rejilla con recuadro de entrelazado, barra móvil, negro |
+| Y | Velocidad, de 1 a 3 píxeles por campo |
+| B | Volver a la pestaña CRT |
+
+Empieza en 480i. Para pasar a 480p o 576p (31 kHz) pregunta antes y, si no pulsas
+A en 10 s, vuelve al último modo de 15 kHz. **31 kHz puede dañar un CRT de solo
+15 kHz.**
+
+| Modo | H | V | Activo | Reloj de píxel |
+|---|---|---|---|---|
+| NTSC 480i / 480p | 15,75 / 31,50 kHz | 59,99 Hz | 320 x 480 | 6 / 12 MHz |
+| PAL 576i / 576p | 15,63 / 31,25 kHz | 50,00 Hz | 320 x 576 | 6 / 12 MHz |
+
 ## Probar la pistola G-Con45 (GunCon)
 
 Necesita:
@@ -339,6 +363,9 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 - Con el menú abierto, Toolbox ignora los botones.
 
 ## Novedades
+
+**Sin publicar**
+- **Prueba de sprites** en la pestaña CRT: Analogizer Jr. rebotando en 480i, 576i, 480p y 576p por YPbPr.
 
 **1.0.4** (16/12/2026)
 - **Look navideño de Analogizer Jr.**: del 1 de diciembre al 6 de enero lleva gorro de Papá Noel,
@@ -481,6 +508,7 @@ src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
 src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
 src/fpga/core/cfgtool/test_pattern.sv cartas
+src/fpga/core/cfgtool/sprite_test.sv  prueba de sprites: su propio video 480i/480p/576i/576p a 48 MHz
 src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
 src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
 src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.json)
@@ -508,6 +536,7 @@ sim/run.sh                            simulacion del core completo
 sim/mouse/run.sh                      prueba del raton PS/2 con el modulo SNAC real
 sim/gun/run.sh                        prueba de la GunCon con un modelo de pistola
 sim/xmas/run.sh                       regla de la fecha del look navideño
+sim/sprite/run_sprite.sh              prueba de sprites: timings y un cuadro de cada modo
 ```
 
 Las imágenes de la Pocket son en escala de grises: ahí no puede haber color.
@@ -538,7 +567,7 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 469 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 533 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
@@ -546,7 +575,11 @@ Todo en simulación, con Verilator 5:
   Jr. (normal y navideño) se comprueban píxel a píxel contra los datos de baldosas.
 - **Fecha navideña** (`sim/xmas/run.sh`): 15 comprobaciones sin fallos: 30 nov no;
   1 dic, 24 dic, 1 ene y 6 ene sí; 7 ene no; sin fecha de la Pocket, no cambia.
-- **Core completo** (`sim/run.sh`): 2740 comprobaciones sin fallos, con el
+- **Prueba de sprites** (`sim/sprite/run_sprite.sh`): 412 comprobaciones sin fallos:
+  frecuencias de línea y campo, pulsos de sincronismo, porches, media línea entre
+  campos y negro en el borrado. **Solo en simulación: aún no se ha compilado con
+  Quartus ni probado en una pantalla.**
+- **Core completo** (`sim/run.sh`): 2773 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el
@@ -565,7 +598,7 @@ Todo en simulación, con Verilator 5:
   una Pocket que dejar `jtpatreon` como plataforma del core funcione como dice la
   documentación, ni si la Pocket crea las carpetas que falten.
 
-**Compila con Quartus Prime Lite 21.1 y cumple tiempos (GitHub Actions). Las pruebas en
+**La versión 1.0.4 compila con Quartus Prime Lite 21.1 y cumple tiempos (GitHub Actions). Las pruebas en
 hardware siguen en curso.**
 
 ## Agradecimientos
