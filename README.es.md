@@ -596,8 +596,8 @@ Todo en simulación, con Verilator 5:
 - **Prueba de sprites** (`sim/sprite/run_sprite.sh`): 764 comprobaciones sin fallos:
   frecuencias de línea y campo, pulsos de sincronismo, porches, media línea entre
   campos (entrelazados), cuadros idénticos (progresivos), negro en el borrado,
-  16 sprites y cambio de timing en marcha. **Esta versión aún no se ha compilado
-  con Quartus (lo hace GitHub al publicarla) ni se ha probado en una pantalla.**
+  16 sprites y cambio de timing en marcha. **Compila con Quartus y cumple tiempos
+  (compilación de la 1.0.6: setup +2,54 ns, hold +0,30 ns); aún no se ha probado en una pantalla.**
 - **Core completo** (`sim/run.sh`): 2803 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.

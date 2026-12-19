@@ -593,8 +593,8 @@ All in simulation, with Verilator 5:
 - **Sprite test** (`sim/sprite/run_sprite.sh`): 764 checks, no failures: line and
   field rates, sync pulses, porches, half line between fields (interlaced), identical
   frames (progressive), black in blanking, 16 sprites, change of timing while running.
-  **This version has not been built with Quartus yet (GitHub does it when it is published),
-  and has not been tried on a screen.**
+  **It compiles with Quartus and meets timing (1.0.6 build: setup +2.54 ns, hold +0.30 ns);
+  not yet tried on a screen.**
 - **Full core** (`sim/run.sh`): 2803 checks, no failures, with the APF bridge
   peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
   the data table and the SNAC module are stand-ins.
