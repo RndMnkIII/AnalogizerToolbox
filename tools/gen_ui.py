@@ -540,8 +540,7 @@ def build_pages():
         sog_mark(s, row, VIDEO_SOG[n])
     row = ITEM_ROWS[6][SPR_ITEM]
     s.glyph(row, 3, "TRI_R", "CYAN")
-    s.text(row, 5, "Sprite test: Jr. YPbPr", "CYAN")
-    sog_mark(s, row, True)
+    s.text(row, 5, "Sprite test: Jr.", "CYAN")
     s.text(19, 3, "TIMING", "CYAN")
     s.glyph(19, 11, "TRI_L", "AMB")
     s.glyph(19, 33, "TRI_R", "AMB")
@@ -745,7 +744,7 @@ def build_gun_page():
 
 # --------------------------------------------------------- prueba de sprites
 # filas de los valores que escribe ui_view.sv, a partir de la columna SPR_COL
-SPR_ROWS = {"MODE": 9, "NUM": 11, "SPEED": 13, "BG": 15, "STATE": 17, "COUNT": 21, "BAR": 22, "WARN": 23}
+SPR_ROWS = {"MODE": 9, "NUM": 11, "SPEED": 13, "BG": 15, "STATE": 17, "VIDEO": 19}
 SPR_COL = 15
 
 
@@ -759,15 +758,11 @@ def build_sprite_page():
     s.text(4, 3, "SPRITE TEST", "AMB")
     s.text(5, 3, "Look at the Analogizer screen", "GREY")
     s.frame(7, 1, 24, 38)
-    s.text(7, 3, " YPbPr OUTPUT ", "AMB")
-    for key, label in (("MODE", "MODE"), ("NUM", "SPRITES"), ("SPEED", "SPEED"),
-                       ("BG", "BACKGROUND"), ("STATE", "MOTION")):
+    s.text(7, 3, " ANALOGIZER OUTPUT ", "AMB")
+    for key, label in (("MODE", "TIMING"), ("NUM", "SPRITES"), ("SPEED", "SPEED"),
+                       ("BG", "BACKGROUND"), ("STATE", "MOTION"), ("VIDEO", "VIDEO")):
         s.text(SPR_ROWS[key], 4, label, "CYAN")
-    s.text(19, 4, "SOG SWITCH", "CYAN")
-    sog = "SOG ON"
-    s.glyph(19, SPR_COL, "DOT", "AMB")
-    s.text(19, SPR_COL + 2, sog, "AMB")
-    s.text(26, 2, "LEFT/RIGHT mode   UP/DOWN sprites", "GREY")
+    s.text(26, 2, "LEFT/RIGHT timing  UP/DOWN sprites", "GREY")
     help_keys(s, [(["BTN_A"], "pause"), (["BTN_B"], "back"), (["BTN_X"], "backgnd"), (["BTN_Y"], "speed")])
     return s
 

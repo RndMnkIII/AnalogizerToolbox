@@ -59,13 +59,13 @@ module ui_view
     input  wire        vp_sog,
     input  wire        vp_freq,
     input  wire        vp_ask,
-    input  wire        vp_31k,        // el modo al que se pasa es de 31 kHz
     input  wire        spr_on,        // prueba de sprites
-    input  wire [1:0]  spr_sel,       // 0 480i, 1 576i, 2 480p, 3 576p
+    input  wire [1:0]  spr_sel,       // 0 NTSC 240p, 1 NTSC 480i, 2 PAL 288p, 3 PAL 576i
     input  wire [4:0]  spr_num,
     input  wire [1:0]  spr_speed,
     input  wire [1:0]  spr_bg,
     input  wire        spr_pause,
+    input  wire [3:0]  spr_vid,       // tipo de video con el que sale
     input  wire        gun_on,
     input  wire        gun_31k,       // el modo marcado no vale para la GunCon
 
@@ -214,10 +214,20 @@ module ui_view
     localparam [8*38-1:0] T_JVOFF  = "Video off                             ";
     localparam [8*38-1:0] T_NOJT   = "Not found: save it in the JT tab      ";
     localparam [8*38-1:0] T_JTSEEN = "crtcfg.bin found: see the JT tab      ";
+    localparam [8*38-1:0] T_S240P  = "NTSC 240p 15.7kHz 60Hz                ";
     localparam [8*38-1:0] T_S480I  = "NTSC 480i 15.7kHz 60Hz                ";
+    localparam [8*38-1:0] T_S288P  = "PAL  288p 15.6kHz 50Hz                ";
     localparam [8*38-1:0] T_S576I  = "PAL  576i 15.6kHz 50Hz                ";
-    localparam [8*38-1:0] T_S480P  = "NTSC 480p 31.5kHz 60Hz                ";
-    localparam [8*38-1:0] T_S576P  = "PAL  576p 31.3kHz 50Hz                ";
+    localparam [8*38-1:0] T_V0 = "RGBS                                  ";
+    localparam [8*38-1:0] T_V1 = "RGsB  (SOG switch ON)                 ";
+    localparam [8*38-1:0] T_V2 = "YPbPr  (SOG switch ON)                ";
+    localparam [8*38-1:0] T_V3 = "Y/C NTSC                              ";
+    localparam [8*38-1:0] T_V4 = "Y/C PAL                               ";
+    localparam [8*38-1:0] T_V5 = "Scandoubler 0%  (31 kHz)              ";
+    localparam [8*38-1:0] T_V6 = "Scandoubler 25%  (31 kHz)             ";
+    localparam [8*38-1:0] T_V7 = "Scandoubler 50%  (31 kHz)             ";
+    localparam [8*38-1:0] T_V8 = "Scandoubler 75%  (31 kHz)             ";
+    localparam [8*38-1:0] T_V9 = "Scandoubler HQ2x  (31 kHz)            ";
     localparam [8*38-1:0] T_SGRID  = "GRID + INTERLACE BOX                  ";
     localparam [8*38-1:0] T_SBAR   = "MOVING BAR                            ";
     localparam [8*38-1:0] T_SBLACK = "BLACK                                 ";
@@ -608,14 +618,14 @@ module ui_view
                 end
                 if (row_q == 5'd16 && col_q >= 6'd4 && col_q <= 6'd34) begin
                     ti = col_q - 6'd4;
-                    ch = txt(vp_freq ? (vp_31k ? T_VPTO31 : T_VPTO15)
-                                     : (vp_31k ? T_VPAT31 : T_VPAT15), ti);
+                    ch = txt(vp_freq ? ((vp_mode >= 4'd5) ? T_VPTO31 : T_VPTO15)
+                                     : ((vp_mode >= 4'd5) ? T_VPAT31 : T_VPAT15), ti);
                     pal = vp_freq ? PL_TXT : PL_GREY;
                 end
                 if (row_q == 5'd18 && vp_freq && col_q >= 6'd4 && col_q <= 6'd35) begin
                     ti = col_q - 6'd4;
-                    ch = txt(vp_31k ? T_VPDMG : T_VPBACK, ti);
-                    pal = vp_31k ? PL_RED : PL_AMB;
+                    ch = txt((vp_mode >= 4'd5) ? T_VPDMG : T_VPBACK, ti);
+                    pal = (vp_mode >= 4'd5) ? PL_RED : PL_AMB;
                 end
                 // solo informa: "A OK" en lugar de "A apply  B cancel"
                 if (!vp_ask && row_q == 5'd21 && col_q >= 6'd8 && col_q <= 6'd24)
@@ -631,8 +641,8 @@ module ui_view
                 ti = col_q - SPR_COL;
                 case (row_q)
                     SPR_MODE: begin
-                        ch = txt((spr_sel == 2'd0) ? T_S480I : (spr_sel == 2'd1) ? T_S576I :
-                                 (spr_sel == 2'd2) ? T_S480P : T_S576P, ti);
+                        ch = txt((spr_sel == 2'd0) ? T_S240P : (spr_sel == 2'd1) ? T_S480I :
+                                 (spr_sel == 2'd2) ? T_S288P : T_S576I, ti);
                         pal = PL_AMB;
                     end
                     SPR_NUM: begin
@@ -653,21 +663,23 @@ module ui_view
                         ch = txt(spr_pause ? T_SPAUSE : T_SRUN, ti);
                         pal = spr_pause ? PL_AMB : PL_TXT;
                     end
+                    SPR_VIDEO: begin
+                        case (spr_vid)
+                            4'd0:    ch = txt(T_V0, ti);
+                            4'd1:    ch = txt(T_V1, ti);
+                            4'd2:    ch = txt(T_V2, ti);
+                            4'd3:    ch = txt(T_V3, ti);
+                            4'd4:    ch = txt(T_V4, ti);
+                            4'd5:    ch = txt(T_V5, ti);
+                            4'd6:    ch = txt(T_V6, ti);
+                            4'd7:    ch = txt(T_V7, ti);
+                            4'd8:    ch = txt(T_V8, ti);
+                            default: ch = txt(T_V9, ti);
+                        endcase
+                        pal = PL_AMB;
+                    end
                     default: ;
                 endcase
-            end
-            if (row_q == SPR_COUNT && counting && col_q >= 6'd3 && col_q <= 6'd36) begin
-                ti = col_q - 6'd3; ch = txt(T_COUNT, ti); pal = PL_AMB;
-                if (col_q == 6'd27) ch = sec_t;
-                if (col_q == 6'd28) ch = sec_u;
-            end
-            if (row_q == SPR_BAR && counting && col_q >= 6'd3 && col_q <= 6'd22) begin
-                ti  = col_q - 6'd3;
-                ch  = (ti < {1'b0, sec_left, 1'b0}) ? CH_BAR_ON : CH_BAR_OFF;
-                pal = (ti < {1'b0, sec_left, 1'b0}) ? PL_AMB : PL_LINE;
-            end
-            if (row_q == SPR_WARN && spr_sel[1] && col_q >= 6'd3 && col_q <= 6'd36) begin
-                ti = col_q - 6'd3; ch = txt(T_VPDMG, ti); pal = PL_AMB;
             end
 
         end else if (info_q) begin

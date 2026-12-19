@@ -573,7 +573,7 @@ static void jr_gun_tests() {
 
 //------------------------------------------------------------------ timings
 struct Pulse { long long t; int w; };
-// ---- Prueba de sprites por YPbPr (opcion 10 de la pestana CRT)
+// ---- Prueba de sprites (opcion 10 de la pestana CRT): usa el video que ya sale
 static void sprite_tests() {
     printf("Prueba de sprites:\n");
     auto start = [&](uint32_t word, int help) {
@@ -589,43 +589,32 @@ static void sprite_tests() {
         press(UP);
         CHECK(t->d_cur == 10 && !t->spr_on, "opcion de sprites (%d)", t->d_cur);
     };
-    const long REVERT = 600000 * 11;
+    // entra directo, sin avisos ni plazo; sale igual
+    auto enter = [&](const char* what, int mode, const char* vname) {
+        press(KA);
+        CHECK(t->spr_on && t->d_notice == 0 && !t->d_counting && !t->vt_on && t->spr_mode == mode &&
+              has(19, vname), "%s: entra directo (modo %d)", what, t->spr_mode);
+    };
 
     start(1u << 5, 0);                                   // RGBS: SOG en OFF
-    CHECK(has(18, "Sprite test: Jr. YPbPr") && has(18, "SOG ON"), "CRT: falta la opcion");
+    CHECK(has(18, "Sprite test: Jr.") && !has(18, "YPbPr") && !has(18, "SOG"), "CRT: la opcion de sprites");
     capture("50_crt_sprites");
-    press(KA);
-    CHECK(t->d_notice == 4 && t->d_vpask && !t->spr_on, "aviso antes de empezar (%d)", t->d_notice);
-    CHECK(has(12, "YPbPr component") && has(14, "ON") && has(16, "stays at 15 kHz") && !has(18, "damage"),
-          "aviso: solo SOG");
-    press(KB); CHECK(t->d_notice == 0 && !t->spr_on, "B cancela");
-    press(KA); press(KA);
-    CHECK(t->spr_on && t->spr_mode == 0 && t->spr_num == 4 && !t->d_counting && !t->vt_on,
-          "empieza en 480i (modo %d, %d sprites)", t->spr_mode, t->spr_num);
-    CHECK(has(4, "SPRITE TEST") && has(9, "NTSC 480i 15.7kHz 60Hz") && has(11, "4") &&
-          has(17, "RUNNING") && !has(23, "damage") && !has(28, "FILE"), "pantalla de la Pocket");
+    enter("RGBS", 0, "RGBS");
+    CHECK(t->spr_num == 4, "4 sprites de partida (%d)", t->spr_num);
+    CHECK(has(4, "SPRITE TEST") && has(9, "NTSC 240p 15.7kHz 60Hz") && has(11, "4") &&
+          has(17, "RUNNING") && has(19, "RGBS") && !has(21, "REVERTS") && !has(23, "damage") &&
+          !has(28, "FILE"), "pantalla de la Pocket");
     capture("51_sprites_pocket");
 
-    press(RIGHT);                                        // 576i: sigue a 15 kHz
-    CHECK(t->spr_mode == 2 && t->d_notice == 0 && !t->d_counting && has(9, "PAL  576i"), "576i (%d)", t->spr_mode);
-    press(RIGHT);                                        // 480p: 31 kHz, pregunta
-    CHECK(t->d_notice == 4 && t->d_vpask && t->spr_mode == 2, "aviso de 31 kHz (%d)", t->d_notice);
-    CHECK(has(16, "changes to 31 kHz") && has(18, "can damage") && has(21, "cancel"), "texto a 31 kHz");
-    capture("52_sprites_aviso_31k");
-    press(KB); CHECK(t->d_notice == 0 && t->spr_mode == 2, "cancelado, sigue en 576i");
-    press(RIGHT); press(KA);
-    CHECK(t->spr_mode == 1 && t->d_counting && t->spr_sec != 0, "480p con plazo (%d)", t->spr_mode);
-    CHECK(has(9, "NTSC 480p") && has(21, "REVERTS IN") && has(23, "31 kHz can damage"), "cuenta atras");
-    capture("53_sprites_480p_contando");
-    run(REVERT);
-    CHECK(t->spr_on && t->spr_mode == 2 && !t->d_counting && t->spr_sec == 0, "sin confirmar, a 576i (%d)", t->spr_mode);
-    press(RIGHT); press(KA); press(KA);
-    CHECK(t->spr_mode == 1 && !t->d_counting && !t->spr_pause, "480p confirmado");
-    run(REVERT); CHECK(t->spr_mode == 1, "confirmado: se queda");
-    press(RIGHT); CHECK(t->spr_mode == 3 && !t->d_counting && t->d_notice == 0, "576p sin preguntar (%d)", t->spr_mode);
-    press(RIGHT); CHECK(t->spr_mode == 0 && !t->d_counting, "de vuelta a 480i");
-    press(LEFT); CHECK(t->d_notice == 4 && t->spr_mode == 0, "hacia atras tambien pregunta");
-    press(KB);
+    // los cuatro timings de la lista X, sin el del core, y nunca 31 kHz
+    press(RIGHT); CHECK(t->spr_mode == 1 && has(9, "NTSC 480i 15.7kHz 60Hz") && t->d_notice == 0, "NTSC 480i (%d)", t->spr_mode);
+    press(RIGHT); CHECK(t->spr_mode == 2 && has(9, "PAL  288p 15.6kHz 50Hz") && t->d_notice == 0, "PAL 288p (%d)", t->spr_mode);
+    press(RIGHT); CHECK(t->spr_mode == 3 && has(9, "PAL  576i 15.6kHz 50Hz") && t->d_notice == 0, "PAL 576i (%d)", t->spr_mode);
+    capture("52_sprites_pal576i");
+    press(RIGHT); CHECK(t->spr_mode == 0 && has(9, "NTSC 240p"), "de vuelta a NTSC 240p");
+    press(LEFT);  CHECK(t->spr_mode == 3, "hacia atras: PAL 576i");
+    press(LEFT);  CHECK(t->spr_mode == 2, "hacia atras: PAL 288p");
+    CHECK(!t->d_counting && !t->vt_on && t->d_notice == 0, "ningun plazo ni aviso al cambiar de timing");
 
     for (int i = 0; i < 20; i++) press(UP);
     CHECK(t->spr_num == 16 && has(11, "16"), "maximo de sprites %d", t->spr_num);
@@ -643,37 +632,52 @@ static void sprite_tests() {
     int sv = t->save_tgl;
     press(START); CHECK(t->save_tgl == sv && t->spr_on, "START no graba durante la prueba");
     press(SEL); CHECK(!t->d_info && t->spr_on, "SELECT no abre el resumen");
+    press(KB);
+    CHECK(!t->spr_on && t->d_notice == 0 && t->d_page == 6 && t->d_cur == 10 && !t->vt_on,
+          "B: de vuelta a CRT sin avisos");
+    press(KA); CHECK(t->spr_on && t->spr_mode == 0 && !t->spr_pause, "al volver a entrar, otra vez en 240p");
+    press(KB);
 
-    press(KB);
-    CHECK(!t->spr_on && t->d_notice == 4 && !t->d_vpask, "al salir avisa (%d)", t->d_notice);
-    CHECK(has(14, "OFF") && has(16, "stays at 15 kHz"), "aviso: quitar SOG");
-    press(KA); CHECK(t->d_notice == 0 && t->d_page == 6 && t->d_cur == 10 && !t->vt_on, "de vuelta a CRT");
-    // salir desde 31 kHz: avisa de que vuelve a 15
-    press(KA); press(KA); press(RIGHT); press(RIGHT); press(KA); press(KA);
-    CHECK(t->spr_on && t->spr_mode == 1 && !t->d_counting, "otra vez en 480p");
-    press(KB);
-    CHECK(!t->spr_on && t->d_notice == 4 && has(16, "changes to 15 kHz") && has(18, "Use a 15 kHz"),
-          "salida desde 31 kHz");
-    press(KA);
     // con una prueba de video sin confirmar, la entrada la deshace
     press(DOWN); press(KA);                                // RGBS (opcion 0): contando
     CHECK(t->vt_on && t->d_counting, "prueba de video en marcha");
-    press(UP); press(KA); CHECK(t->d_notice == 4, "aviso");
-    CHECK(!t->vt_on && !t->d_counting, "la prueba sin confirmar se deshace");
+    press(UP); press(KA);
+    CHECK(t->spr_on && !t->vt_on && !t->d_counting && t->d_notice == 0, "la prueba sin confirmar se deshace");
+    press(KB);
+    // y si al deshacerla hay que tocar el SOG, solo avisa
+    press(DOWN); press(DOWN); press(DOWN); press(KA);      // YPbPr: pide SOG
+    CHECK(t->d_notice == 4 && t->d_vpask, "aviso de SOG para probar YPbPr");
+    press(KA); CHECK(t->vt_on && t->d_counting, "YPbPr contando");
+    press(UP); press(UP); press(UP); CHECK(t->d_cur == 10, "otra vez en sprites (%d)", t->d_cur);
+    press(KA);
+    CHECK(!t->spr_on && !t->vt_on && !t->d_counting && t->d_notice == 4 && !t->d_vpask &&
+          has(14, "OFF"), "se deshace y avisa del SOG (%d)", t->d_notice);
+    press(KA); CHECK(t->d_notice == 0 && !t->spr_on, "aviso cerrado");
+    press(KA); CHECK(t->spr_on && t->spr_mode == 0, "ahora si empieza");
     press(KB);
 
-    start((1u << 5) | (2u << 10), 0);                      // ya en YPbPr: entra sin avisos
-    press(KA); CHECK(t->spr_on && t->d_notice == 0, "en YPbPr entra directo");
-    press(KB); CHECK(!t->spr_on && t->d_notice == 0, "y sale sin avisos");
+    // cada tipo de video de arranque se usa tal cual, sin forzar YPbPr
+    start((1u << 5) | (1u << 10), 0); enter("RGsB", 0, "RGsB");
+    press(KB);
+    start((1u << 5) | (2u << 10), 0); enter("YPbPr", 0, "YPbPr");
+    capture("53_sprites_pocket_ypbpr");
+    press(KB);
+    start((1u << 5) | (3u << 10), 0); enter("Y/C NTSC", 0, "Y/C NTSC");
+    press(KB);
+    start((1u << 5) | (4u << 10), 0); enter("Y/C PAL", 2, "Y/C PAL");   // Y/C PAL: a 50 Hz
+    press(KB);
 
-    start((1u << 5) | (5u << 10), 0);                      // arranque a 31 kHz
-    press(KA);
-    CHECK(t->d_notice == 4 && has(16, "changes to 15 kHz"), "de scandoubler a 480i avisa");
-    press(KA); CHECK(t->spr_on && t->spr_mode == 0 && !t->d_counting, "480i");
+    // scandoubler (31 kHz): sin entrelazado y sin avisos
+    start((1u << 5) | (5u << 10), 0); enter("scandoubler", 0, "Scandoubler 0%");
+    CHECK(has(19, "31 kHz"), "se ve que es de 31 kHz");
+    press(RIGHT); CHECK(t->spr_mode == 2, "de 240p a PAL 288p (se salta 480i): %d", t->spr_mode);
+    press(RIGHT); CHECK(t->spr_mode == 0, "de 288p a NTSC 240p (se salta 576i): %d", t->spr_mode);
+    press(LEFT);  CHECK(t->spr_mode == 2, "hacia atras: PAL 288p");
+    CHECK(t->d_notice == 0 && !t->d_counting, "sin avisos con 31 kHz");
+    press(KB); CHECK(!t->spr_on && t->d_notice == 0, "sale sin avisos");
 
     start(0, 0);                                           // Analogizer desactivado
-    press(KA); CHECK(t->d_notice == 4 && has(14, "ON"), "pide SOG");
-    press(KA); CHECK(t->spr_on, "funciona con el Analogizer desactivado");
+    press(KA); CHECK(t->spr_on && t->d_notice == 0 && has(19, "RGBS"), "sin Analogizer: sale en RGBS sin avisos");
     press(KB); CHECK(!t->spr_on && t->d_notice == 0, "sale sin avisos");
 
     start((1u << 5) | (2u << 10), 1);                      // con Jr.

@@ -1,19 +1,21 @@
 //------------------------------------------------------------------------------
-// sprite_test.sv - Prueba de sprites para YPbPr: Analogizer Jr. rebotando en
-// 480i, 480p, 576i y 576p.  Dominio clk de 48 MHz; solo sale por el Analogizer.
+// sprite_test.sv - Prueba de sprites: Analogizer Jr. rebotando en las cuatro
+// temporizaciones de 15 kHz de la lista X del test de video (sin la del core).
+// Dominio clk de 48 MHz; solo sale por el Analogizer, con el tipo de video que
+// este activo (RGBS, RGsB, YPbPr, Y/C...).
 //
-//  mode  nombre  pixel   H total  Fh         Fv        lineas activas
-//   0    480i     6 MHz  381      15,75 kHz  59,99 Hz  480 (2 campos de 240)
-//   1    480p    12 MHz  381      31,50 kHz  59,99 Hz  480
-//   2    576i     6 MHz  384      15,63 kHz  50,00 Hz  576 (2 campos de 288)
-//   3    576p    12 MHz  384      31,25 kHz  50,00 Hz  576
+//  mode  nombre       pixel  H total  Fh         Fv        lineas activas
+//   0    NTSC 240p    6 MHz  381      15,75 kHz  60,11 Hz  240 (262 por cuadro)
+//   1    NTSC 480i    6 MHz  381      15,75 kHz  59,99 Hz  480 (2 campos de 240)
+//   2    PAL  288p    6 MHz  384      15,63 kHz  50,08 Hz  288 (312 por cuadro)
+//   3    PAL  576i    6 MHz  384      15,63 kHz  50,00 Hz  576 (2 campos de 288)
 //
-// Siempre 320 pixeles activos (26,7 µs en 31 kHz, 53,3 µs en 15 kHz).  Las
-// coordenadas son de CUADRO (320 x 480 o 320 x 576) en los cuatro modos, asi la
-// imagen tiene la misma geometria en entrelazado y en progresivo y solo cambia
-// la forma de barrerla.  Sincronismo compuesto para SYNC del DAC (activo bajo):
-// igualacion, dientes de sierra y medio renglon en entrelazado; pulsos anchos
-// durante el vertical en progresivo.
+// Siempre 320 pixeles activos (53,3 µs).  Las coordenadas son de CUADRO (320 x
+// 480 o 320 x 576) en los cuatro modos: en entrelazado cada campo toma una de
+// cada dos y en progresivo se toman las pares, asi la imagen tiene la misma
+// geometria en todos y solo cambia la forma de barrerla.  Sincronismo compuesto
+// para SYNC del DAC (activo bajo): igualacion, dientes de sierra y medio
+// renglon en entrelazado; la misma secuencia, con cuadros iguales, en 240p/288p.
 //
 // Sprites: hasta 16 Jr. de 40 x 96 (la ventana de 40x48 con cada fila doble),
 // pintados en un doble buffer de linea: mientras se ve una linea se prepara la
@@ -30,12 +32,11 @@ module sprite_test #(
 )(
     input  wire        clk,           // 48 MHz
     input  wire        on,
-    input  wire [1:0]  mode,          // {PAL, progresivo}
+    input  wire [1:0]  mode,          // {PAL, entrelazado}
     input  wire [4:0]  num,           // sprites, 1..16
     input  wire [1:0]  speed,         // 1..3 pixeles por campo
     input  wire [1:0]  bg,            // 0 rejilla, 1 barra movil, 2 negro
     input  wire        pause,
-    input  wire [3:0]  sec,           // cuenta atras para confirmar (0 = ninguna)
     input  wire        xmas,
 
     output reg         ce_pix,
@@ -55,21 +56,23 @@ module sprite_test #(
     reg [1:0] spd = 2'd1;
     reg [1:0] bgr = 2'd0;
     reg       xm  = 1'b0;
-    wire      prog = m[0];
-    wire      pal  = m[1];
+    wire      ilace = m[0];
+    wire      prog  = !ilace;
+    wire      pal   = m[1];
 
     wire [8:0]  h_total = pal ? 9'd384 : 9'd381;
     wire [8:0]  h_half  = {1'b0, h_total[8:1]};
-    wire [8:0]  h_a0    = pal ? 9'd59 : prog ? 9'd54 : 9'd53;   // sinc 28 + porche
-    wire [10:0] frame_hl = pal ? 11'd1250 : 11'd1050;           // medios renglones
-    wire [10:0] field_hl = {1'b0, frame_hl[10:1]};
+    wire [8:0]  h_a0    = pal ? 9'd59 : 9'd53;                  // sinc 28 + porche
+    // medios renglones por cuadro: 525/625 renglones en entrelazado, 262/312 en
+    // progresivo; en progresivo no hay segundo campo
+    wire [10:0] frame_hl = pal ? (ilace ? 11'd1250 : 11'd624) : (ilace ? 11'd1050 : 11'd524);
+    wire [10:0] field_hl = ilace ? {1'b0, frame_hl[10:1]} : frame_hl;
     wire [10:0] neq      = pal ? 11'd5 : 11'd6;
     wire [9:0]  n_lines  = pal ? 10'd576 : 10'd480;             // lineas de cuadro
 
     //----------------------------------------------------------- reloj de pixel
     reg  [2:0] pc = 3'd0;
-    wire [2:0] pc_last = prog ? 3'd3 : 3'd7;
-    wire       pxe = (pc == pc_last);                           // ultimo ciclo del pixel
+    wire       pxe = (pc == 3'd7);                              // ultimo ciclo del pixel
 
     //----------------------------------------------------------- contadores
     reg [8:0]  hcnt = 9'd0;
@@ -85,9 +88,10 @@ module sprite_test #(
         reg [10:0] fh, a0, rel;
         begin
             if (p) begin
-                rel = {1'b0, t[10:1]} - (l625 ? 11'd44 : 11'd36);
-                if ({1'b0, t[10:1]} >= (l625 ? 11'd44 : 11'd36) && rel < {1'b0, nl})
-                    act_of = {1'b1, rel[9:0]};
+                // 240p / 288p: una linea cada dos medios renglones, y de cuadro par
+                rel = {1'b0, t[10:1]} - (l625 ? 11'd23 : 11'd21);
+                if ({1'b0, t[10:1]} >= (l625 ? 11'd23 : 11'd21) && rel < (l625 ? 11'd288 : 11'd240))
+                    act_of = {1'b1, rel[8:0], 1'b0};
                 else act_of = 11'd0;
             end else begin
                 f   = (t >= fld);
@@ -146,11 +150,9 @@ module sprite_test #(
     wire [8:0]  hlen = second ? h_total - h_half : h_half;
     wire        v_eq    = (fhh < neq) || ((fhh >= (neq << 1)) && (fhh < (neq << 1) + neq));
     wire        v_broad = (fhh >= neq) && (fhh < (neq << 1));
-    wire        v_prog  = (hl_ls[10:1] < (pal ? 10'd5 : 10'd6));
-    wire        sync_low = prog ? (v_prog ? (hcnt < h_total - 9'd28) : (hcnt < 9'd28))
-                                : v_eq    ? (lp2 < 9'd14)
-                                : v_broad ? (lp2 < hlen - 9'd28)
-                                :           (hcnt < 9'd28);
+    wire        sync_low = v_eq    ? (lp2 < 9'd14)
+                         : v_broad ? (lp2 < hlen - 9'd28)
+                         :           (hcnt < 9'd28);
 
     //----------------------------------------------------------- movimiento
     // una vez por campo/cuadro, al entrar en el borrado vertical
@@ -340,31 +342,18 @@ module sprite_test #(
     wire [9:0] ty = fy - 10'd32;
     wire       in_text = (dx >= 9'd24) && (dx < 9'd296) && (fy >= 10'd32) && (fy < 10'd48);
     wire [5:0] tc = tx[8:3];                      // 0..33
-    // ultima cifra de la cuenta atras y del numero de sprites (ambos 0..16)
-    wire [7:0] sec_digit = 8'h30 + {4'd0, (sec >= 4'd10) ? sec - 4'd10 : sec};
+    // ultima cifra del numero de sprites (0..16)
     wire [7:0] num_digit = 8'h30 + {3'd0, (n_spr >= 5'd10) ? n_spr - 5'd10 : n_spr};
 
-    wire [255:0] s_mode = (m == 2'd0) ? "NTSC 480i 15.7kHz 60Hz          " :
-                          (m == 2'd1) ? "NTSC 480p 31.5kHz 60Hz          " :
-                          (m == 2'd2) ? "PAL  576i 15.6kHz 50Hz          " :
-                                        "PAL  576p 31.3kHz 50Hz          ";
+    wire [255:0] s_mode = (m == 2'd0) ? "NTSC 240p 15.7kHz 60Hz          " :
+                          (m == 2'd1) ? "NTSC 480i 15.7kHz 60Hz          " :
+                          (m == 2'd2) ? "PAL  288p 15.6kHz 50Hz          " :
+                                        "PAL  576i 15.6kHz 50Hz          ";
     reg [7:0] tchar;
     always @(*) begin
         tchar = " ";
         if (tc < 6'd22) tchar = sch(s_mode, tc[4:0]);
-        else if (sec != 4'd0) begin                        // "A:KEEP nn"
-            case (tc)
-                6'd24: tchar = "A";
-                6'd25: tchar = ":";
-                6'd26: tchar = "K";
-                6'd27: tchar = "E";
-                6'd28: tchar = "E";
-                6'd29: tchar = "P";
-                6'd31: tchar = (sec >= 4'd10) ? "1" : sec_digit;
-                6'd32: tchar = (sec >= 4'd10) ? sec_digit : " ";
-                default: ;
-            endcase
-        end else begin                                     // "JR x nn" / "PAUSE"
+        else begin                                         // "JR x nn" / "PAUSE"
             case (tc)
                 6'd24: tchar = pause ? "P" : "J";
                 6'd25: tchar = pause ? "A" : "R";
@@ -389,13 +378,14 @@ module sprite_test #(
     wire border = (dx == 9'd0) || (dx == 9'd319) || (fy < 10'd2) || (fy >= n_lines - 10'd2);
     wire grid   = (dx[4:0] == 5'd0) || (fy[4:1] == 4'd0);
     wire box    = (dx >= 9'd128) && (dx < 9'd192) && (fy >= cy0) && (fy < cy0 + 10'd64);
+    wire lsel   = ilace ? fy[0] : fy[1];       // lineas blancas y negras alternas
     wire bar    = (dx >= barx) && (dx < barx + 9'd4);
 
     reg [23:0] back;
     always @(*) begin
         case (bgr)
             2'd0:    back = border ? 24'hFF0000 :
-                            box    ? (fy[0] ? 24'hFFFFFF : 24'h000000) :
+                            box    ? (lsel ? 24'hFFFFFF : 24'h000000) :
                             grid   ? 24'h808080 : 24'h182030;
             2'd1:    back = border ? 24'hFF0000 : bar ? 24'hFFFFFF : 24'h000000;
             default: back = 24'h000000;
@@ -407,13 +397,13 @@ module sprite_test #(
 
     // todo sale registrado a la vez, al acabar cada pixel
     always @(posedge clk) begin
-        ce_pix <= on && (pc >= (prog ? 3'd1 : 3'd3)) && (pc != pc_last);
+        ce_pix <= on && (pc >= 3'd3) && (pc != 3'd7);
         if (!on) begin
             rgb <= 24'd0; hs <= 1'b0; vs <= 1'b0; hblank <= 1'b1; vblank <= 1'b1; csync <= 1'b1;
         end else if (pxe) begin
             rgb    <= (h_act && vact) ? pix : 24'd0;
             hs     <= (hcnt < 9'd28);
-            vs     <= prog ? v_prog : v_broad;
+            vs     <= v_broad;
             hblank <= !h_act;
             vblank <= !vact;
             csync  <= ~sync_low;

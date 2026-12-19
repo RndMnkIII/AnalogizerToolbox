@@ -552,7 +552,6 @@ wire [3:0]  asg_sel, vt_video;
 wire        spr_on, spr_pause;
 wire [1:0]  spr_mode, spr_speed, spr_bg;
 wire [4:0]  spr_num;
-wire [3:0]  spr_sec;
 
 // prueba de la GunCon
 wire        gun_on, gun_poll_tgl, gun_csync;
@@ -612,7 +611,6 @@ ui_top u_ui (
     .spr_speed    ( spr_speed ),
     .spr_bg       ( spr_bg ),
     .spr_pause    ( spr_pause ),
-    .spr_sec      ( spr_sec ),
     .gun_on       ( gun_on ),
     .gun_video    ( gun_video ),
     .gun_poll_tgl ( gun_poll_tgl ),
@@ -685,7 +683,8 @@ assign video_vs           = apf_vs;
 //   * CRT: ademas el modo que se esta probando.
 //   * GunCon: SNAC PSX (conf. B) y el modo de video que ya se estaba viendo;
 //     el sincronismo para la pistola sale ademas por el puerto link.
-//   * Sprites: YPbPr, y el video lo genera sprite_test.sv en lugar del menu.
+//   * Sprites: el mismo video que ya salia (RGBS si no habia ninguno), pero lo
+//     genera sprite_test.sv en lugar del menu.
 wire reset48_n;
 synch_3 s04(reset_n, reset48_n, clk_sys48);
 
@@ -715,7 +714,7 @@ wire [3:0] t_vid  = ctl[3:0];
 
 wire       t_n64   = t_pad && (t_snac == 5'h15);
 wire       t_ena   = t_spr | t_gun | t_vt | (t_pad && (t_snac != 5'd0)) | cfg_boot_word[5];
-wire [3:0] t_video = t_spr ? 4'd2 : t_gun ? t_gvid : t_vt ? t_vid :
+wire [3:0] t_video = t_gun ? t_gvid : t_vt ? t_vid :
                      cfg_boot_word[5] ? cfg_boot_word[13:10] : 4'd0;
 wire [4:0] t_type  = t_gun ? 5'h11 : (t_pad && !t_n64) ? t_snac : 5'd0;
 wire [31:0] an_word = {cfg_boot_word[31:14], t_video, (t_pad ? t_asg : 4'd0), t_ena, t_type};
@@ -830,12 +829,11 @@ always @(posedge clk_sys48) begin
 end
 
 //------------------------------------------------------------- prueba de sprites
-// Genera su propio video (480i/480p/576i/576p) en clk_sys48.  Las ordenes
-// vienen de clk_vid (mismo PLL, relojes analizados juntos).
+// Genera su propio video (NTSC 240p/480i, PAL 288p/576i) en clk_sys48.  Las
+// ordenes vienen de clk_vid (mismo PLL, relojes analizados juntos).
 reg        spr_on48 = 1'b0, spr_pause48 = 1'b0;
 reg [1:0]  spr_mode48 = 2'd0, spr_speed48 = 2'd1, spr_bg48 = 2'd0;
 reg [4:0]  spr_num48 = 5'd4;
-reg [3:0]  spr_sec48 = 4'd0;
 always @(posedge clk_sys48) begin
     spr_on48    <= spr_on;
     spr_mode48  <= spr_mode;
@@ -843,7 +841,6 @@ always @(posedge clk_sys48) begin
     spr_speed48 <= spr_speed;
     spr_bg48    <= spr_bg;
     spr_pause48 <= spr_pause;
-    spr_sec48   <= spr_sec;
 end
 wire xmas48;
 synch_3 s_xmas48(xmas_74, xmas48, clk_sys48);
@@ -858,7 +855,6 @@ sprite_test u_sprites (
     .speed  ( spr_speed48 ),
     .bg     ( spr_bg48 ),
     .pause  ( spr_pause48 ),
-    .sec    ( spr_sec48 ),
     .xmas   ( xmas48 ),
     .ce_pix ( spr_ce ),
     .rgb    ( spr_rgb ),

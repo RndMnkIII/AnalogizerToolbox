@@ -240,29 +240,37 @@ Con scandoubler no hay entrelazado. Para comprobar YPbPr: selecciónalo, pon SOG
 ON, pulsa X hasta NTSC o PAL y usa las barras y la rejilla (el recuadro central
 de rayas alternas sirve para ver el entrelazado).
 
-### Prueba de sprites (YPbPr)
+### Prueba de sprites
 
-La última opción de la lista CRT, **Sprite test: Jr. YPbPr**, mueve copias de
-Analogizer Jr. por la salida del Analogizer (la pantalla de la Pocket muestra los
-ajustes). Pon el interruptor SOG en ON.
+La última opción de la lista CRT, **Sprite test: Jr.**, mueve copias de Analogizer
+Jr. por la salida del Analogizer (la pantalla de la Pocket muestra los ajustes).
+Usa el tipo de vídeo que ya está activo (RGBS, RGsB, YPbPr, Y/C o scandoubler; RGBS
+si el Analogizer estaba apagado), así que no cambia el tipo, el interruptor SOG ni
+la frecuencia: ponlos antes, por ejemplo con la prueba de vídeo. Si hay una prueba
+de vídeo sin confirmar, al entrar en la de sprites se deshace.
 
 | Botón | Acción |
 |---|---|
-| Izquierda / Derecha | Modo: 480i, 576i, 480p, 576p |
+| Izquierda / Derecha | Timing: NTSC 240p, NTSC 480i, PAL 288p, PAL 576i |
 | Arriba / Abajo | Número de sprites, de 1 a 16 |
-| A | Confirmar un modo de 31 kHz / pausa |
+| A | Pausa |
 | X | Fondo: rejilla con recuadro de entrelazado, barra móvil, negro |
 | Y | Velocidad, de 1 a 3 píxeles por campo |
 | B | Volver a la pestaña CRT |
 
-Empieza en 480i. Para pasar a 480p o 576p (31 kHz) pregunta antes y, si no pulsas
-A en 10 s, vuelve al último modo de 15 kHz. **31 kHz puede dañar un CRT de solo
-15 kHz.**
+Empieza en NTSC 240p (PAL 288p si la salida está a 50 Hz o es Y/C PAL). Son los
+timings de la tecla X de la prueba de vídeo, sin CORE 240p. Con el scandoubler
+(31 kHz) se saltan los entrelazados.
 
-| Modo | H | V | Activo | Reloj de píxel |
+| Timing | H | V | Activo | Reloj de píxel |
 |---|---|---|---|---|
-| NTSC 480i / 480p | 15,75 / 31,50 kHz | 59,99 Hz | 320 x 480 | 6 / 12 MHz |
-| PAL 576i / 576p | 15,63 / 31,25 kHz | 50,00 Hz | 320 x 576 | 6 / 12 MHz |
+| NTSC 240p / 480i | 15,75 kHz | 60,11 / 59,99 Hz | 320 x 240 / 480 | 6 MHz |
+| PAL 288p / 576i | 15,63 kHz | 50,08 / 50,00 Hz | 320 x 288 / 576 | 6 MHz |
+
+La imagen es la misma en los cuatro: en 240p y 288p cada línea se dibuja el doble
+de alta, así que los sprites, el texto y la rejilla conservan su tamaño. El
+recuadro de líneas alternas sirve para ver el entrelazado (en los progresivos solo
+son rayas).
 
 ## Probar la pistola G-Con45 (GunCon)
 
@@ -363,6 +371,12 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 - Con el menú abierto, Toolbox ignora los botones.
 
 ## Novedades
+
+**1.0.6** (19/12/2026)
+- La **prueba de sprites** ahora funciona con el tipo de vídeo activo (RGBS, RGsB, YPbPr, Y/C o scandoubler),
+  no solo YPbPr, y usa los timings de la tecla X de la prueba de vídeo sin CORE 240p: **NTSC 240p, NTSC 480i,
+  PAL 288p y PAL 576i**. Desaparecen los modos 480p/576p (31 kHz) y con ellos los avisos y la cuenta atrás
+  de 10 s. La opción pasa a llamarse *Sprite test: Jr.*
 
 **1.0.5** (16/12/2026)
 - **Prueba de sprites** en la pestaña CRT: Analogizer Jr. rebotando en 480i, 576i, 480p y 576p por YPbPr.
@@ -512,7 +526,7 @@ src/fpga/core/cfgtool/ui_view.sv      dibujo de las pantallas
 src/fpga/core/cfgtool/ui_top.sv       union de menu, vista y temporizacion
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC y PAL
 src/fpga/core/cfgtool/test_pattern.sv cartas
-src/fpga/core/cfgtool/sprite_test.sv  prueba de sprites: su propio video 480i/480p/576i/576p a 48 MHz
+src/fpga/core/cfgtool/sprite_test.sv  prueba de sprites: su propio video NTSC 240p/480i y PAL 288p/576i a 48 MHz
 src/fpga/core/cfgtool/splash_layer.sv pantalla de bienvenida
 src/fpga/core/cfgtool/gun_test.sv     prueba de la GunCon
 src/fpga/core/cfgtool/opt_regs.sv     ajustes del menu de la Pocket (interact.json)
@@ -571,7 +585,7 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 574 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 581 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
@@ -579,11 +593,12 @@ Todo en simulación, con Verilator 5:
   Jr. (normal y navideño) se comprueban píxel a píxel contra los datos de baldosas.
 - **Fecha navideña** (`sim/xmas/run.sh`): 15 comprobaciones sin fallos: 30 nov no;
   1 dic, 24 dic, 1 ene y 6 ene sí; 7 ene no; sin fecha de la Pocket, no cambia.
-- **Prueba de sprites** (`sim/sprite/run_sprite.sh`): 412 comprobaciones sin fallos:
+- **Prueba de sprites** (`sim/sprite/run_sprite.sh`): 764 comprobaciones sin fallos:
   frecuencias de línea y campo, pulsos de sincronismo, porches, media línea entre
-  campos y negro en el borrado. **Compila con Quartus y cumple tiempos; aún
-  no se ha probado en una pantalla.**
-- **Core completo** (`sim/run.sh`): 2773 comprobaciones sin fallos, con el
+  campos (entrelazados), cuadros idénticos (progresivos), negro en el borrado,
+  16 sprites y cambio de timing en marcha. **Esta versión aún no se ha compilado
+  con Quartus (lo hace GitHub al publicarla) ni se ha probado en una pantalla.**
+- **Core completo** (`sim/run.sh`): 2803 comprobaciones sin fallos, con el
   periférico de bridge y el `core_bridge_cmd` de la APF, un anfitrión simulado y
   modelos de mando N64. El PLL, la tabla de datos y el módulo SNAC son sustitutos.
 - **Ratón PS/2** (`sim/mouse/run.sh`): 126 comprobaciones sin fallos, con el

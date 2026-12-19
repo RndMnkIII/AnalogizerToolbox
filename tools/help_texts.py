@@ -165,10 +165,10 @@ def build():
              "X cambia la temporización. B muestra cartas de ajuste a pantalla completa. Y marca el modo que ves; START lo guarda.")]
 
     h[("CRT", 10)] = [
-        ("cheer", "Jr. bouncing on YPbPr: 480i, 576i, 480p and 576p. SOG switch ON.",
-         "Jr. rebotando en YPbPr: 480i, 576i, 480p y 576p. Interruptor SOG en ON."),
-        ("point", "Left/right: mode. Up/down: sprites. A pauses, B leaves. 480p/576p are 31 kHz.",
-         "Izq./der.: modo. Arriba/abajo: sprites. A pausa, B sale. 480p/576p son 31 kHz.")]
+        ("cheer", "Jr. bouncing on the video type you have on: NTSC 240p/480i or PAL 288p/576i.",
+         "Jr. rebotando con el tipo de vídeo que tengas: NTSC 240p/480i o PAL 288p/576i."),
+        ("point", "Left/right: timing. Up/down: sprites. A pauses, X background, Y speed, B leaves.",
+         "Izq./der.: timing. Arriba/abajo: sprites. A pausa, X fondo, Y velocidad, B sale.")]
 
     # --------------------------------------------------------------------- JT
     jt_note = ("idea", "This tab is independent: changing VIDEO or SNAC on the other tabs changes nothing here.",

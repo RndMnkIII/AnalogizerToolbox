@@ -70,12 +70,11 @@ module ui_top #(
 
     // prueba de sprites por YPbPr (sprite_test.sv, en core_top)
     output wire        spr_on,
-    output wire [1:0]  spr_mode,      // {PAL, progresivo}
+    output wire [1:0]  spr_mode,      // {PAL, entrelazado}
     output wire [4:0]  spr_num,
     output wire [1:0]  spr_speed,
     output wire [1:0]  spr_bg,
     output wire        spr_pause,
-    output wire [3:0]  spr_sec,       // cuenta atras en curso (0 = ninguna)
 
     // prueba de la GunCon: ordenes al SIO y resultado (dominio 48 MHz)
     output wire        gun_on,
@@ -131,7 +130,6 @@ module ui_top #(
     wire [3:0]  jt_vsel, jt_ssel, jt_video;
     wire [4:0]  jt_snac;
     wire        jt_ok, unsaved;
-    wire        vp_31k;
     wire [1:0]  spr_sel;
 
     wire        gun_pal, gun_comp, gun_arm, gun_clr, gun_hit, gun_ovl;
@@ -144,8 +142,7 @@ module ui_top #(
     wire [11:0] gun_cell;
     wire [23:0] gun_rgb;
 
-    assign spr_mode   = {spr_sel[0], spr_sel[1]};
-    assign spr_sec    = (spr_on && counting) ? sec_left : 4'd0;
+    assign spr_mode   = spr_sel;
     assign snac_sel   = snac;
     assign assign_out = assign_eff;
 
@@ -195,7 +192,7 @@ module ui_top #(
         .pat_on(pat_on), .pat_sel(pat_sel), .overlay_on(overlay_on),
         .counting(counting), .sec_left(sec_left), .out_on(out_on), .out_video(out_video),
         .notice(notice), .vp_mode(vp_mode), .vp_sog(vp_sog), .vp_freq(vp_freq), .vp_ask(vp_ask),
-        .vp_31k(vp_31k), .spr_on(spr_on), .spr_sel(spr_sel), .spr_num(spr_num),
+        .spr_on(spr_on), .spr_sel(spr_sel), .spr_num(spr_num),
         .spr_speed(spr_speed), .spr_bg(spr_bg), .spr_pause(spr_pause),
         .gun_on(gun_on), .gun_pal(gun_pal), .gun_vs_dly(gun_vs_dly), .gun_comp(gun_comp),
         .gun_arm(gun_arm), .gun_clr(gun_clr), .gun_video(gun_video),
@@ -241,8 +238,9 @@ module ui_top #(
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode_run),
         .pat_on(pat_on), .counting(counting), .sec_left(sec_left), .out_on(out_on), .out_video(out_video),
         .notice(notice), .vp_mode(vp_mode), .vp_sog(vp_sog), .vp_freq(vp_freq), .vp_ask(vp_ask),
-        .vp_31k(vp_31k), .spr_on(spr_on), .spr_sel(spr_sel), .spr_num(spr_num),
+        .spr_on(spr_on), .spr_sel(spr_sel), .spr_num(spr_num),
         .spr_speed(spr_speed), .spr_bg(spr_bg), .spr_pause(spr_pause),
+        .spr_vid(out_on ? out_video : 4'd0),
         .gun_on(gun_on), .gun_31k(gun_video >= 4'd5),
         .gun_row(gun_row), .gun_col(gun_col), .gun_hit(gun_hit), .gun_cell(gun_cell),
         .port_btn(port_btn), .port_present(port_present),

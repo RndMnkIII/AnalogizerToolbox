@@ -239,29 +239,37 @@ There is no interlacing with the scandoubler. To check YPbPr: select it, set SOG
 to ON, press X until NTSC or PAL and use the bars and the grid (the central box of
 alternating lines shows the interlacing).
 
-### Sprite test (YPbPr)
+<a id="sprite-test-ypbpr"></a>
+### Sprite test
 
-The last option of the CRT list, **Sprite test: Jr. YPbPr**, moves copies of
-Analogizer Jr. over the Analogizer output (the Pocket screen shows the settings).
-Set the SOG switch to ON.
+The last option of the CRT list, **Sprite test: Jr.**, moves copies of Analogizer
+Jr. over the Analogizer output (the Pocket screen shows the settings). It uses the
+video type that is already on (RGBS, RGsB, YPbPr, Y/C or scandoubler; RGBS if the
+Analogizer was off), so it does not change the type, the SOG switch or the
+frequency: set them first, for example with the video test. If a video test is
+still waiting to be confirmed, entering the sprite test undoes it.
 
 | Button | Action |
 |---|---|
-| Left / Right | Mode: 480i, 576i, 480p, 576p |
+| Left / Right | Timing: NTSC 240p, NTSC 480i, PAL 288p, PAL 576i |
 | Up / Down | Number of sprites, 1 to 16 |
-| A | Keep a 31 kHz mode / pause |
+| A | Pause |
 | X | Background: grid with interlace box, moving bar, black |
 | Y | Speed, 1 to 3 pixels per field |
 | B | Back to the CRT tab |
 
-It starts in 480i. Going to 480p or 576p (31 kHz) asks first and, unless you press
-A within 10 s, goes back to the last 15 kHz mode. **31 kHz can damage a 15 kHz
-only CRT.**
+It starts in NTSC 240p (PAL 288p if the output is at 50 Hz or Y/C PAL). They are the
+timings of the X key of the video test, without CORE 240p. With the scandoubler
+(31 kHz) the interlaced ones are skipped.
 
-| Mode | H | V | Active | Pixel clock |
+| Timing | H | V | Active | Pixel clock |
 |---|---|---|---|---|
-| NTSC 480i / 480p | 15.75 / 31.50 kHz | 59.99 Hz | 320 x 480 | 6 / 12 MHz |
-| PAL 576i / 576p | 15.63 / 31.25 kHz | 50.00 Hz | 320 x 576 | 6 / 12 MHz |
+| NTSC 240p / 480i | 15.75 kHz | 60.11 / 59.99 Hz | 320 x 240 / 480 | 6 MHz |
+| PAL 288p / 576i | 15.63 kHz | 50.08 / 50.00 Hz | 320 x 288 / 576 | 6 MHz |
+
+The image is the same in the four: in 240p and 288p each line is drawn twice as
+tall, so the sprites, the text and the grid keep their size. The box of alternating
+lines shows the interlacing (in the progressive ones it is just stripes).
 
 ## Testing the G-Con45 light gun (GunCon)
 
@@ -360,6 +368,12 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 - While the menu is open, the Toolbox ignores the buttons.
 
 ## What's new
+
+**1.0.6** (2026-12-19)
+- **Sprite test** now works with the video type that is on (RGBS, RGsB, YPbPr, Y/C or scandoubler), not only
+  YPbPr, and uses the timings of the X key of the video test without CORE 240p: **NTSC 240p, NTSC 480i,
+  PAL 288p and PAL 576i**. The 480p/576p (31 kHz) modes are gone, and so are the notices and the 10 s
+  countdown that went with them. Item renamed *Sprite test: Jr.*
 
 **1.0.5** (2026-12-16)
 - **Sprite test** on the CRT tab: Analogizer Jr. bouncing in 480i, 576i, 480p and 576p over YPbPr.
@@ -509,7 +523,7 @@ src/fpga/core/cfgtool/ui_view.sv      screen drawing
 src/fpga/core/cfgtool/ui_top.sv       menu, view and timing glue
 src/fpga/core/cfgtool/video_timing.sv 240p, NTSC and PAL
 src/fpga/core/cfgtool/test_pattern.sv test patterns
-src/fpga/core/cfgtool/sprite_test.sv  sprite test: its own 480i/480p/576i/576p video at 48 MHz
+src/fpga/core/cfgtool/sprite_test.sv  sprite test: its own NTSC 240p/480i and PAL 288p/576i video at 48 MHz
 src/fpga/core/cfgtool/splash_layer.sv splash screen
 src/fpga/core/cfgtool/gun_test.sv     GunCon test
 src/fpga/core/cfgtool/opt_regs.sv     Pocket menu settings (interact.json)
@@ -568,7 +582,7 @@ publishing the repository.
 
 All in simulation, with Verilator 5:
 
-- **Interface and timings** (`sim/ui/run_ui.sh`): 574 checks, no failures. With
+- **Interface and timings** (`sim/ui/run_ui.sh`): 581 checks, no failures. With
   Jr. off the screens are identical, pixel by pixel, to those without him; with
   him on, the bench checks the sprite against the tile model, the bubble, the
   buttons (long and short SELECT, A, B, cursor), the language, the GunCon hit
@@ -576,10 +590,12 @@ All in simulation, with Verilator 5:
   checked pixel by pixel against the tile data.
 - **Christmas date** (`sim/xmas/run.sh`): 15 checks, no failures: 30 Nov no; 1 Dec,
   24 Dec, 1 Jan and 6 Jan yes; 7 Jan no; no date from the Pocket, no change.
-- **Sprite test** (`sim/sprite/run_sprite.sh`): 412 checks, no failures: line and
-  field rates, sync pulses, porches, half line between fields, black in blanking.
-  **It compiles with Quartus and meets timing; not yet tried on a screen.**
-- **Full core** (`sim/run.sh`): 2773 checks, no failures, with the APF bridge
+- **Sprite test** (`sim/sprite/run_sprite.sh`): 764 checks, no failures: line and
+  field rates, sync pulses, porches, half line between fields (interlaced), identical
+  frames (progressive), black in blanking, 16 sprites, change of timing while running.
+  **This version has not been built with Quartus yet (GitHub does it when it is published),
+  and has not been tried on a screen.**
+- **Full core** (`sim/run.sh`): 2803 checks, no failures, with the APF bridge
   peripheral and `core_bridge_cmd`, a simulated host and N64 pad models. The PLL,
   the data table and the SNAC module are stand-ins.
 - **PS/2 mouse** (`sim/mouse/run.sh`): 126 checks, no failures, with the real SNAC

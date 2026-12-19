@@ -952,33 +952,52 @@ module tb_core;
         check(file_le(0) === official(1, 0, 0, 'h11, 0, 2, 1) && jt_be(0) === 32'hC080_3000,
               "cada uno con lo suyo");
 
-        $display("== 12. Prueba de sprites por YPbPr hasta los pines del DAC");
+        $display("== 12. Prueba de sprites con el video activo (YPbPr) hasta los pines del DAC");
         press(K_L1); press(K_UP); press(K_A); #30_000_000;   // CRT, ultima opcion
-        check(`PAGE == 6 && `CUR == 10, "opcion de sprites");
-        accept_notice; #30_000_000;
+        check(`PAGE == 6 && `CUR == 10 && `NOTICE == 0, "opcion de sprites, sin avisos");
+        #30_000_000;
         check(dut.u_ui.u_menu.spr_on === 1'b1 && dut.spr_on48 === 1'b1, "prueba de sprites en marcha");
+        // la salida esta a 50 Hz desde la seccion 10: empieza en PAL 288p con el video activo
+        check(dut.u_ui.u_menu.spr_sel == 2 && dut.u_ui.u_menu.spr_v == 4'd2, "empieza en PAL 288p con el video activo");
         check(dut.analogizer.analogizer_config[13:10] === 4'd2 && dut.analogizer.i_ena === 1'b1,
-              "YPbPr y Analogizer activo");
+              "sigue en YPbPr y con el Analogizer activo");
         sync_window;
-        $display("   480i: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+        $display("   PAL 288p: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
                  p_eq, p_line, p_broad, p_odd, sp_period);
-        check(p_odd == 0 && p_eq > 10 && p_broad > 10 && p_line > 400, "sincronismo 480i en el pin");
-        check(sp_period == 381 * 8, "linea de 480i");
-        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en 480i");
+        check(p_odd == 0 && p_eq >= 10 && p_broad >= 5 && p_line > 400, "sincronismo PAL 288p en el pin");
+        check(sp_period == 384 * 8, "linea de PAL 288p");
+        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en PAL 288p");
 
-        press(K_RIGHT); press(K_RIGHT); press(K_A); press(K_A); #60_000_000;   // 576i, 480p
-        check(dut.u_ui.u_menu.spr_sel == 2 && !dut.u_ui.u_menu.counting, "480p confirmado");
+        press(K_RIGHT); #60_000_000;                           // PAL 576i
+        check(dut.u_ui.u_menu.spr_sel == 3 && `NOTICE == 0 && !dut.u_ui.u_menu.counting, "PAL 576i");
         sync_window;
-        // a 31 kHz el pulso de linea mide lo que uno de igualacion a 15 kHz
-        $display("   480p: linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
-                 p_eq, p_broad, p_odd, sp_period);
-        check(p_odd == 0 && p_line == 0 && p_broad >= 10 && p_eq > 900, "sincronismo 480p en el pin");
-        check(sp_period == 381 * 4, "linea de 480p");
-        check(sp_px > 200_000 && sp_blank_bad == 0, "imagen y borrado en 480p");
+        $display("   PAL 576i: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+                 p_eq, p_line, p_broad, p_odd, sp_period);
+        check(p_odd == 0 && p_eq >= 10 && p_broad >= 5 && p_line > 400, "sincronismo PAL 576i en el pin");
+        check(sp_period == 384 * 8, "linea de PAL 576i");
+        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en PAL 576i");
+
+        press(K_RIGHT); #60_000_000;                           // NTSC 240p
+        check(dut.u_ui.u_menu.spr_sel == 0 && `NOTICE == 0 && !dut.u_ui.u_menu.counting, "NTSC 240p");
+        sync_window;
+        $display("   NTSC 240p: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+                 p_eq, p_line, p_broad, p_odd, sp_period);
+        check(p_odd == 0 && p_eq >= 10 && p_broad >= 5 && p_line > 400, "sincronismo NTSC 240p en el pin");
+        check(sp_period == 381 * 8, "linea de NTSC 240p");
+        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en NTSC 240p");
+
+        press(K_RIGHT); #60_000_000;                           // NTSC 480i
+        check(dut.u_ui.u_menu.spr_sel == 1 && `NOTICE == 0 && !dut.u_ui.u_menu.counting, "NTSC 480i");
+        sync_window;
+        $display("   NTSC 480i: eq %0d, linea %0d, anchos %0d, otros %0d; %0d ciclos/linea",
+                 p_eq, p_line, p_broad, p_odd, sp_period);
+        check(p_odd == 0 && p_eq >= 10 && p_broad >= 5 && p_line > 400, "sincronismo NTSC 480i en el pin");
+        check(sp_period == 381 * 8, "linea de NTSC 480i");
+        check(sp_px > 100_000 && sp_blank_bad == 0, "imagen y borrado en NTSC 480i");
 
         press(K_B); #30_000_000;
-        check(dut.u_ui.u_menu.spr_on === 1'b0 && dut.spr_on48 === 1'b0, "sale de la prueba");
-        accept_notice;
+        check(dut.u_ui.u_menu.spr_on === 1'b0 && dut.spr_on48 === 1'b0 && `NOTICE == 0, "sale de la prueba sin avisos");
+        check(dut.analogizer.analogizer_config[13:10] === 4'd2, "el video sigue siendo YPbPr");
         sync_window;
         check(p_odd == 0 && p_line > 400, "vuelve el video del menu");
 
