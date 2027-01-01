@@ -31,6 +31,8 @@ module ui_view
     input  wire        screen_on,
     input  wire        osd,
     input  wire [2:0]  region,
+    input  wire [1:0]  lines,         // 0 nativo, 1 480i/576i, 2 480p/576p
+    input  wire [1:0]  turn,          // 0 sin giro, 1 CW, 2 CCW
     input  wire [31:0] composed,
     input  wire [3:0]  msg,
     input  wire [2:0]  err_code,
@@ -233,6 +235,26 @@ module ui_view
     localparam [8*38-1:0] T_SBLACK = "BLACK                                 ";
     localparam [8*38-1:0] T_SRUN   = "RUNNING                               ";
     localparam [8*38-1:0] T_SPAUSE = "PAUSED                                ";
+
+    localparam [8*38-1:0] T_L31K   = "31 kHz: not for 15 kHz-only TVs       ";
+
+    // lineas (9) y giro (6): valores de SETUP y del resumen
+    function automatic [7:0] lines_c(input [1:0] v, input [5:0] i);
+        reg [8*9-1:0] s;
+        begin
+            s = (v == 2'd0) ? "NATIVE   " : (v == 2'd1) ? "480i/576i" :
+                (v == 2'd2) ? "480p/576p" : "UNKNOWN  ";
+            lines_c = (i <= 6'd8) ? s[8*(6'd8 - i) +: 8] : 8'h20;
+        end
+    endfunction
+    function automatic [7:0] turn_c(input [1:0] v, input [5:0] i);
+        reg [8*6-1:0] s;
+        begin
+            s = (v == 2'd0) ? "OFF   " : (v == 2'd1) ? "90 CW " :
+                (v == 2'd2) ? "90 CCW" : "??    ";
+            turn_c = (i <= 6'd5) ? s[8*(6'd5 - i) +: 8] : 8'h20;
+        end
+    endfunction
 
     localparam [8*17-1:0] TM0 = "CORE 240p 59.95Hz", TM1 = "NTSC 240p 60.11Hz",
                           TM2 = "NTSC 480i 59.99Hz", TM3 = "PAL  288p 50.08Hz",
@@ -452,7 +474,11 @@ module ui_view
     wire is_sel = jt_tab ? (jt_n == {1'b0, jt_right ? jt_ssel : jt_vsel})
                          : sel_ok && (item == sel_idx);
 
-    wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : osd;
+    wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : (item == 5'd2) ? osd :
+                      (item == 5'd3) ? (lines != 2'd0) : (turn != 2'd0);
+    // lineas y giro solo valen con RGBS, RGsB e YPbPr; el giro, ademas, con 480 lineas
+    wire lines_use  = ena && (video <= 4'd2);
+    wire turn_use   = lines_use && (lines != 2'd0);
 
     //------------------------------------------------------ tarjetas de mandos
     wire       card_area = (page_q == PG_PAD) && (row_q >= 5'd9) && (row_q <= 5'd24) &&
@@ -700,6 +726,19 @@ module ui_view
                             if (vi == 6'd12) ch = hexc(unk_v[3:0]);
                         end
                     end
+                    INFO_LINES: begin          // "480i/576i  TURN 90 CCW"
+                        if (!f_ena) begin ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY; end
+                        else begin
+                            pal = (f_video <= 4'd2) ? PL_TXT : PL_GREY;
+                            if (vi <= 6'd8) ch = lines_c(disk_word[21:20], vi);
+                            else if (disk_word[23:22] != 2'd0) begin
+                                case (vi)
+                                    6'd11: ch = "T"; 6'd12: ch = "U"; 6'd13: ch = "R"; 6'd14: ch = "N";
+                                    default: ch = (vi >= 6'd16 && vi <= 6'd21) ? turn_c(disk_word[23:22], vi - 6'd16) : 8'h20;
+                                endcase
+                            end
+                        end
+                    end
                     INFO_SOG: begin
                         if (!f_ena) begin ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY; end
                         else if (vi <= 6'd4) {pal, ch} = sog_chip(vi[2:0], f_sog);
@@ -809,6 +848,15 @@ module ui_view
                         if (col_q == 6'd4) ch = general_on ? CH_TOG_ON_0 : CH_TOG_OFF_0;
                         else               ch = general_on ? CH_TOG_ON_1 : CH_TOG_OFF_1;
                         pal = on_cur ? PL_SEL : general_on ? PL_AMB : PL_GREY;
+                    end
+                    if (is_item && item >= 5'd3 && col_q >= 6'd24 && col_q <= 6'd32) begin
+                        ti = col_q - 6'd24;
+                        ch = (item == 5'd3) ? lines_c(lines, ti) : turn_c(turn, ti);
+                        if (!on_cur) pal = ((item == 5'd3) ? lines_use : turn_use) ? PL_AMB : PL_GREY;
+                    end
+                    // 480p/576p: aviso en lugar de los aparatos en los que vale
+                    if (row_q == 5'd15 && lines == 2'd2 && lines_use && col_q <= 6'd36 && col_q >= 6'd7) begin
+                        ti = col_q - 6'd7; ch = txt(T_L31K, ti); pal = PL_RED;
                     end
                     if (row_q == 5'd20 && col_q >= 6'd10 && col_q <= 6'd14) begin
                         ti = col_q - 6'd10; {pal, ch} = sog_chip(ti[2:0], sog_file);

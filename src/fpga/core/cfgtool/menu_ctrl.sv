@@ -14,6 +14,9 @@
 //  Formato de analogizer.bin:
 //    [4:0] SNAC  [5] enable  [9:6] asignacion  [13:10] video
 //    [14] apagar pantalla Pocket  [15] OSD en Analogizer  [18:16] region
+//    [21:20] lineas: 0 nativo (240p/288p), 1 480i/576i, 2 480p/576p
+//    [23:22] giro: 0 no, 1 90 grados a la derecha (CW), 2 a la izquierda (CCW)
+//    Los bits 19 y 31:24 estan reservados y se graban a 0.
 //------------------------------------------------------------------------------
 `default_nettype none
 `timescale 1ns/1ps
@@ -57,6 +60,8 @@ module menu_ctrl
     output reg         screen_on,
     output reg         osd,
     output reg  [2:0]  region,
+    output reg  [1:0]  lines,         // 0 nativo, 1 480i/576i, 2 480p/576p
+    output reg  [1:0]  turn,          // 0 sin giro, 1 CW, 2 CCW
     output wire [31:0] composed,
     output reg  [3:0]  msg,
     output reg  [2:0]  err_code,
@@ -234,7 +239,7 @@ module menu_ctrl
     // palabra que se grabaria ahora mismo (mismas reglas que la herramienta
     // oficial: Analogizer desactivado -> 0; SNAC = None -> asignacion 0)
     assign assign_eff = (snac == 5'd0) ? 4'd0 : assign_sel;
-    assign composed   = ena ? {13'd0, region, osd, ~screen_on, video, assign_eff, 1'b1, snac}
+    assign composed   = ena ? {8'd0, turn, lines, 1'b0, region, osd, ~screen_on, video, assign_eff, 1'b1, snac}
                             : 32'd0;
 
     // jtcores: ajustes propios, que no dependen de los de analogizer.bin
@@ -404,6 +409,7 @@ module menu_ctrl
             err_file <= 1'b0; jt_ok <= 1'b0; jt_vsel <= 4'd0; jt_ssel <= 4'd0;
             ena <= 1'b1; snac <= 5'd0; assign_sel <= 4'd0; video <= 4'd0;
             screen_on <= 1'b1; osd <= 1'b0; region <= 3'd0;
+            lines <= 2'd0; turn <= 2'd0;
             cur <= 5'd0;
             boot_video <= 4'd0; boot_ena <= 1'b0;
             pad_on <= 1'b0; vt_on <= 1'b0; vt_video <= 4'd0; tmode <= 3'd0;
@@ -434,6 +440,8 @@ module menu_ctrl
                     screen_on  <= ~file_word[14];
                     osd        <= file_word[15];
                     region     <= file_word[18:16];
+                    lines      <= (file_word[21:20] == 2'd3) ? 2'd0 : file_word[21:20];
+                    turn       <= (file_word[23:22] == 2'd3) ? 2'd0 : file_word[23:22];
                     boot_video <= file_word[13:10];
                     boot_ena   <= file_word[5];
                 end
@@ -584,7 +592,9 @@ module menu_ctrl
                         default: begin                                 // PG_GENERAL
                             if (cur == 5'd0)      ena       <= ~ena;
                             else if (cur == 5'd1) screen_on <= ~screen_on;
-                            else                  osd       <= ~osd;
+                            else if (cur == 5'd2) osd       <= ~osd;
+                            else if (cur == 5'd3) lines     <= (lines == 2'd2) ? 2'd0 : lines + 2'd1;
+                            else                  turn      <= (turn  == 2'd2) ? 2'd0 : turn  + 2'd1;
                         end
                     endcase
                     just_saved <= 1'b0;

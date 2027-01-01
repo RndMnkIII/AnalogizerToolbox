@@ -145,6 +145,20 @@ def build():
     h[("SETUP", 2)] = [("explain",
         "Show the core's OSD on the Analogizer output too, when the core supports it.",
         "Muestra el OSD del core también en la salida del Analogizer, si el core lo permite.")]
+    h[("SETUP", 3)] = [("explain",
+        "Lines on TV, for RGBS, RGsB and YPbPr. NATIVE is the game's own picture: 240p, or 288p in PAL. Press A to change it.",
+        "Líneas en la tele, para RGBS, RGsB e YPbPr. NATIVE es la imagen propia del juego: 240p, o 288p en PAL. Pulsa A para cambiarla."),
+        ("idea", "480i is for a 15 kHz TV that dislikes 240p. PAL games come out as 576i.",
+         "480i es para una tele de 15 kHz que no admita bien 240p. Los juegos PAL salen en 576i."),
+        ("surprised", "480p and 576p are 31 kHz. They can damage a CRT that only does 15 kHz.",
+         "480p y 576p son 31 kHz. Pueden dañar un CRT que solo admita 15 kHz."),
+        ("idea", "Only the cores that support it use it. The others show their native picture.",
+         "Solo lo usan los cores que lo admiten. Los demás sacan su imagen nativa.")]
+    h[("SETUP", 4)] = [("explain",
+        "Turn the picture 90 degrees, so vertical games stand upright on a horizontal TV. CW is clockwise, CCW the other way.",
+        "Gira la imagen 90 grados, para ver de pie los juegos verticales en una tele horizontal. CW es a la derecha y CCW a la izquierda."),
+        ("idea", "It needs 480i or 480p in the option above, and a core that supports it. It adds one frame of delay.",
+         "Necesita 480i o 480p en la opción de arriba y un core que lo admita. Añade un cuadro de retardo.")]
 
     # ------------------------------------------------------------------- PADS
     h[("PADS", 0)] = [

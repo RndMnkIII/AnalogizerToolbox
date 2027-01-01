@@ -68,6 +68,7 @@ resumen de `analogizer.bin` tal como está en la tarjeta:
 |---|---|
 | `Analogizer` | `ENABLED`, o `DISABLED (not used)` si el archivo lo desactiva |
 | `Video` | Salida de vídeo guardada |
+| `Lines` | Líneas en la tele: nativo, 480i/576i o 480p/576p, y el giro si lo hay |
 | `SOG switch` | Posición en la que debe estar el interruptor SOG del adaptador |
 | `SNAC` | Tipo de mando SNAC |
 | `A/B switch` | Posición del interruptor A/B para ese mando |
@@ -92,7 +93,7 @@ que estás editando: si tienes cambios pendientes, lo avisa abajo.
 |---|---|
 | Izquierda/Derecha, L, R | Cambiar de pestaña |
 | Arriba/Abajo | Mover el cursor |
-| A | Marcar la opción (en SETUP, conmutar ON/OFF) |
+| A | Marcar la opción (en SETUP, conmutar ON/OFF o pasar al valor siguiente) |
 | SELECT | Ver lo que hay guardado (mantenido ~1 s: [Jr. explica la opción](#analogizer-jr-asistente-de-ayuda)) |
 | **START** | **Grabar los cambios** |
 | Analogue → Quit | Salir |
@@ -106,7 +107,7 @@ círculo relleno. Mover el cursor no cambia nada: hay que pulsar A.
 | **SNAC** | Mando del puerto SNAC: ninguno, DB15, NES, SNES, PC Engine (2 y 6 botones, multitap), DB15 Fast, SNES con A/B↔X/Y, teclado y ratón PS/2 (cuatro combinaciones), PlayStation digital o analógico, placa JVS o Nintendo 64 |
 | **MAP** | Qué puerto SNAC recibe cada jugador (P1 a P4) |
 | **REG** | Región: autodetectar (con NTSC, PAL u otra si no se puede) o forzar una |
-| **SETUP** | Activar Analogizer, mantener encendida la pantalla de la Pocket, OSD del core en Analogizer |
+| **SETUP** | Activar Analogizer, mantener encendida la pantalla de la Pocket, OSD del core en Analogizer, líneas en la tele (nativo, 480i/576i o 480p/576p) y giro de la imagen |
 | **PADS** | [Probar mandos](#probar-mandos-pads) (no cambia el archivo) |
 | **CRT** | [Probar modos de vídeo](#probar-vídeo-crt) (solo cambia el archivo si pulsas Y y luego START) |
 | **JT** | Ajustes propios de los [jtcores](#cores-de-jotego-jtcores) (`crtcfg.bin`) |
@@ -372,6 +373,10 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 
 ## Novedades
 
+**1.1.0** (01/01/2027)
+- **Lines on TV** (nativo, 480i/576i, 480p/576p) y **Turn picture** (90° CW o CCW) en la pestaña SETUP, guardados en
+  los bits 20 a 23 de `analogizer.bin`. Solo los usan los cores que los implementan.
+
 **1.0.6** (19/12/2026)
 - La **prueba de sprites** ahora funciona con el tipo de vídeo activo (RGBS, RGsB, YPbPr, Y/C o scandoubler),
   no solo YPbPr, y usa los timings de la tecla X de la prueba de vídeo sin CORE 240p: **NTSC 240p, NTSC 480i,
@@ -455,6 +460,20 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 | 14 | Apagar la pantalla de la Pocket |
 | 15 | OSD en Analogizer |
 | 18:16 | Región |
+| 19 | Reservado (0) |
+| 21:20 | Líneas: 0 nativo (240p/288p), 1 480i/576i, 2 480p/576p, 3 reservado |
+| 23:22 | Giro: 0 sin giro, 1 90° a la derecha (CW), 2 90° a la izquierda (CCW), 3 reservado |
+| 31:24 | Reservados (0) |
+
+Los bits 20 a 23 son nuevos en la versión 1.1.0. Reglas para los cores:
+
+- **Líneas** solo vale con los tipos de vídeo 0, 1 y 2 (RGBS, RGsB e YPbPr). Con un juego a 50 Hz,
+  480i significa 576i y 480p, 576p.
+- **Giro** necesita 480i o 480p; con líneas en nativo se ignora.
+- El valor reservado 3 se trata como 0. Un archivo de una versión anterior tiene estos bits a 0: imagen
+  nativa y sin giro.
+- 480p y 576p son 31 kHz: pueden dañar un CRT que solo admita 15 kHz.
+- Solo lo usan los cores que lo implementan; los demás no miran estos bits.
 
 Mismas reglas que la herramienta oficial: con Analogizer desactivado se graban
 cuatro ceros; con SNAC en `None` la asignación es 0.
@@ -585,7 +604,7 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 581 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 594 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,
