@@ -68,6 +68,7 @@ resumen de `analogizer.bin` tal como está en la tarjeta:
 |---|---|
 | `Analogizer` | `ENABLED`, o `DISABLED (not used)` si el archivo lo desactiva |
 | `Video` | Salida de vídeo guardada |
+| `Lines` | Líneas en la tele: nativo, 480i/576i o 480p/576p, y el giro si lo hay |
 | `SOG switch` | Posición en la que debe estar el interruptor SOG del adaptador |
 | `SNAC` | Tipo de mando SNAC |
 | `A/B switch` | Posición del interruptor A/B para ese mando |
@@ -372,6 +373,10 @@ En el menú del core de la Pocket hay estos ajustes (`interact.json`). No van en
 
 ## Novedades
 
+**1.1.0** (01/01/2027)
+- **Lines on TV** (nativo, 480i/576i, 480p/576p) y **Turn picture** (90° CW o CCW) en la pestaña SETUP, guardados en
+  los bits 20 a 23 de `analogizer.bin`. Solo los usan los cores que los implementan.
+
 **1.0.6** (19/12/2026)
 - La **prueba de sprites** ahora funciona con el tipo de vídeo activo (RGBS, RGsB, YPbPr, Y/C o scandoubler),
   no solo YPbPr, y usa los timings de la tecla X de la prueba de vídeo sin CORE 240p: **NTSC 240p, NTSC 480i,
@@ -599,7 +604,7 @@ publicar el repositorio.
 
 Todo en simulación, con Verilator 5:
 
-- **Interfaz y timings** (`sim/ui/run_ui.sh`): 581 comprobaciones sin fallos. Con
+- **Interfaz y timings** (`sim/ui/run_ui.sh`): 594 comprobaciones sin fallos. Con
   Jr. apagado las pantallas son idénticas, píxel a píxel, a las de antes de
   tenerlo; con él encendido, el banco comprueba el sprite contra el modelo de
   baldosas, el globo, los botones (SELECT largo y corto, A, B, cursor), el idioma,

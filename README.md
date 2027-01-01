@@ -68,6 +68,7 @@ files as they are on the SD card:
 |---|---|
 | `Analogizer` | `ENABLED`, or `DISABLED (not used)` if the file turns it off |
 | `Video` | Saved video output |
+| `Lines` | Lines on the TV: native, 480i/576i or 480p/576p, and the rotation if there is one |
 | `SOG switch` | Position the adapter's SOG switch must be in |
 | `SNAC` | SNAC controller type |
 | `A/B switch` | A/B switch position for that controller |
@@ -369,6 +370,10 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 
 ## What's new
 
+**1.1.0** (1 Jan 2027)
+- **Lines on TV** (native, 480i/576i, 480p/576p) and **Turn picture** (90° CW or CCW) in the SETUP tab, saved in
+  bits 20 to 23 of `analogizer.bin`. Only the cores that implement them use them.
+
 **1.0.6** (2026-12-19)
 - **Sprite test** now works with the video type that is on (RGBS, RGsB, YPbPr, Y/C or scandoubler), not only
   YPbPr, and uses the timings of the X key of the video test without CORE 240p: **NTSC 240p, NTSC 480i,
@@ -596,7 +601,7 @@ publishing the repository.
 
 All in simulation, with Verilator 5:
 
-- **Interface and timings** (`sim/ui/run_ui.sh`): 581 checks, no failures. With
+- **Interface and timings** (`sim/ui/run_ui.sh`): 594 checks, no failures. With
   Jr. off the screens are identical, pixel by pixel, to those without him; with
   him on, the bench checks the sprite against the tile model, the bubble, the
   buttons (long and short SELECT, A, B, cursor), the language, the GunCon hit
