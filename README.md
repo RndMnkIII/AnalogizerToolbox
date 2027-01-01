@@ -92,7 +92,7 @@ if you have pending changes, it says so at the bottom.
 |---|---|
 | Left/Right, L, R | Change tab |
 | Up/Down | Move the cursor |
-| A | Mark the option (in SETUP, toggle ON/OFF) |
+| A | Mark the option (in SETUP, toggle ON/OFF or go to the next value) |
 | SELECT | See what is saved (hold it ~1 s: [Jr. explains the option](#analogizer-jr-help-assistant)) |
 | **START** | **Save your changes** |
 | Analogue → Quit | Leave |
@@ -106,7 +106,7 @@ Moving the cursor changes nothing: you have to press A.
 | **SNAC** | Controller on the SNAC port: none, DB15, NES, SNES, PC Engine (2 and 6 buttons, multitap), DB15 Fast, SNES with A/B↔X/Y, PS/2 keyboard and mouse (four combinations), PlayStation digital or analog, JVS board or Nintendo 64 |
 | **MAP** | Which SNAC port each player gets (P1 to P4) |
 | **REG** | Region: auto detect (falling back to NTSC, PAL or other) or force one |
-| **SETUP** | Enable Analogizer, keep the Pocket screen on, core OSD on Analogizer |
+| **SETUP** | Enable Analogizer, keep the Pocket screen on, core OSD on Analogizer, lines on the TV (native, 480i/576i or 480p/576p) and picture rotation |
 | **PADS** | [Test controllers](#testing-controllers-pads) (does not change any file) |
 | **CRT** | [Test video modes](#testing-video-crt) (only changes the file if you press Y and then START) |
 | **JT** | The [jtcores](#jotegos-cores-jtcores)' own settings (`crtcfg.bin`) |
@@ -451,6 +451,20 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 | 14 | Blank the Pocket screen |
 | 15 | OSD on Analogizer |
 | 18:16 | Region |
+| 19 | Reserved (0) |
+| 21:20 | Lines: 0 native (240p/288p), 1 480i/576i, 2 480p/576p, 3 reserved |
+| 23:22 | Rotation: 0 none, 1 90° clockwise (CW), 2 90° counter-clockwise (CCW), 3 reserved |
+| 31:24 | Reserved (0) |
+
+Bits 20 to 23 are new in version 1.1.0. Rules for the cores:
+
+- **Lines** applies only to video types 0, 1 and 2 (RGBS, RGsB and YPbPr). On a game running at 50 Hz,
+  480i means 576i and 480p means 576p.
+- **Rotation** needs 480i or 480p; with native lines it is ignored.
+- The reserved value 3 is taken as 0. A file from an earlier version has these bits at 0: native picture,
+  no rotation.
+- 480p and 576p are 31 kHz: they can damage a CRT that only does 15 kHz.
+- Only the cores that implement it use it; the others do not look at these bits.
 
 Same rules as the official tool: with Analogizer disabled four zeroes are written;
 with SNAC at `None` the assignment is 0.

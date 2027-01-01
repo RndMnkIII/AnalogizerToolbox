@@ -123,6 +123,7 @@ module ui_top #(
     wire        inited, ena, screen_on, osd, pat_on, overlay_on, counting;
     wire        out_on, info_on, disk_ok, vp_sog, vp_freq, vp_ask;
     wire [31:0] disk_word;
+    wire [1:0]  lines, turn;
     wire [2:0]  page, region, tmode, pat_sel, notice, err_code;
     wire [4:0]  cur, snac;
     wire [3:0]  assign_sel, assign_eff, video, msg, sec_left, out_video, vp_mode;
@@ -185,7 +186,7 @@ module ui_top #(
         .jt_composed(jt_composed), .jt_ok(jt_ok), .jt_disk(jt_disk),
         .inited(inited), .page(page), .cur(cur), .ena(ena), .snac(snac),
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
-        .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
+        .screen_on(screen_on), .osd(osd), .region(region), .lines(lines), .turn(turn), .composed(composed),
         .msg(msg), .err_code(err_code),
         .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .pad_on(pad_on), .vt_on(vt_on), .vt_video(vt_video), .tmode(tmode),
@@ -230,7 +231,7 @@ module ui_top #(
         .clk(clk_vid),
         .inited(inited), .page(page), .cur(cur), .ena(ena), .snac(snac),
         .assign_sel(assign_sel), .assign_eff(assign_eff), .video(video),
-        .screen_on(screen_on), .osd(osd), .region(region), .composed(composed),
+        .screen_on(screen_on), .osd(osd), .region(region), .lines(lines), .turn(turn), .composed(composed),
         .msg(msg), .err_code(err_code),
         .info_on(info_on), .disk_ok(disk_ok), .disk_word(disk_word),
         .jt_vsel(jt_vsel), .jt_ssel(jt_ssel), .jt_video(jt_video), .jt_snac(jt_snac),

@@ -404,7 +404,7 @@ ITEM_ROWS = [
     list(range(8, 25)),
     [11, 13, 15, 17, 19, 21],
     [9, 11, 13, 15, 17, 19],
-    [9, 12, 15],
+    [8, 10, 12, 14, 16],
     [],
     list(range(8, 19)),     # 10 modos de video y la prueba de sprites
     [],                     # JT: dos columnas, las resuelve ui_view.sv
@@ -513,9 +513,12 @@ def build_pages():
 
     # ---- GENERAL
     s = pages[4]
-    for row, label, sub in ((9, "Enable Analogizer", "Off: the file is all zeroes"),
-                            (12, "Keep the Pocket screen on", "Off: LCD blank while in use"),
-                            (15, "Core OSD on Analogizer output", "When the core supports it")):
+    # los valores de las dos ultimas (columna SETUP_VCOL) los pone ui_view.sv
+    for row, label, sub in ((8, "Enable Analogizer", "Off: the file is all zeroes"),
+                            (10, "Keep the Pocket screen on", "Off: LCD blank while in use"),
+                            (12, "Core OSD on Analogizer output", "When the core supports it"),
+                            (14, "Lines on TV", "RGBS/RGsB/YPbPr, if supported"),
+                            (16, "Turn picture", "Vertical games: 480 lines only")):
         s.text(row, 7, label)
         s.text(row + 1, 7, sub, "GREY")
     s.frame(18, 3, 23, 36)
@@ -671,7 +674,7 @@ def build_notices():
 
 # ------------------------------------------------- resumen de analogizer.bin
 # fila de cada campo; los valores (col INFO_COL) los pone ui_view.sv
-INFO_ROWS = [("EN", 9, "Analogizer"), ("VIDEO", 10, "Video"), ("SOG", 11, "SOG switch"),
+INFO_ROWS = [("EN", 8, "Analogizer"), ("VIDEO", 9, "Video"), ("LINES", 10, "Lines"), ("SOG", 11, "SOG switch"),
              ("SNAC", 12, "SNAC"), ("AB", 13, "A/B switch"), ("PLAYERS", 14, "Players"),
              ("REGION", 15, "Region"), ("LCD", 16, "Pocket LCD"), ("OSD", 17, "Core OSD"),
              ("BYTES", 18, "File bytes"),

@@ -627,8 +627,8 @@ module tb_core;
         {jbytes[0], jbytes[1], jbytes[2], jbytes[3]} = 32'h8200_3000;   // jtcores: RGBS + SNES
         jexists = 1; jsize = 4;
         ver_resumen = 1; power_cycle; ver_resumen = 0; #600_000;
-        check(has(4, "YOUR analogizer.bin") && has(9, "ENABLED"), "resumen del fichero");
-        check(has(10, "Y/C PAL") && has(12, "PlayStation analog"), "resumen: video y SNAC");
+        check(has(4, "YOUR analogizer.bin") && has(8, "ENABLED"), "resumen del fichero");
+        check(has(9, "Y/C PAL") && has(12, "PlayStation analog"), "resumen: video y SNAC");
         check(has(14, "Ports 1-4 to P1-P4") && has(15, "Force other"), "resumen: mandos y region");
         check(has(16, "OFF") && has(17, "OFF") && has(18, "73 51 05 00"), "resumen: LCD, OSD y bytes");
         check(has(20, "RGBS") && has(21, "SNES") && has(22, "82 00 30 00"), "resumen: crtcfg.bin");

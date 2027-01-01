@@ -137,8 +137,9 @@ package ui_pkg;
     localparam [3:0] OPT_HELP = 4'd10;
     localparam [3:0] OPT_HLANG = 4'd11;
     localparam [17:0] PAPER666 = 18'h32CF5;
-    localparam [4:0] INFO_EN = 5'd9;
-    localparam [4:0] INFO_VIDEO = 5'd10;
+    localparam [4:0] INFO_EN = 5'd8;
+    localparam [4:0] INFO_VIDEO = 5'd9;
+    localparam [4:0] INFO_LINES = 5'd10;
     localparam [4:0] INFO_SOG = 5'd11;
     localparam [4:0] INFO_SNAC = 5'd12;
     localparam [4:0] INFO_AB = 5'd13;
@@ -222,9 +223,11 @@ package ui_pkg;
                 default: ;
             endcase
             3'd4: case (row)
-                5'd9: row_item = {1'b1, 5'd0};
-                5'd12: row_item = {1'b1, 5'd1};
-                5'd15: row_item = {1'b1, 5'd2};
+                5'd8: row_item = {1'b1, 5'd0};
+                5'd10: row_item = {1'b1, 5'd1};
+                5'd12: row_item = {1'b1, 5'd2};
+                5'd14: row_item = {1'b1, 5'd3};
+                5'd16: row_item = {1'b1, 5'd4};
                 default: ;
             endcase
             3'd6: case (row)
@@ -299,9 +302,11 @@ package ui_pkg;
                 default: ;
             endcase
             3'd4: case (item)
-                5'd0: item_row = 5'd9;
-                5'd1: item_row = 5'd12;
-                5'd2: item_row = 5'd15;
+                5'd0: item_row = 5'd8;
+                5'd1: item_row = 5'd10;
+                5'd2: item_row = 5'd12;
+                5'd3: item_row = 5'd14;
+                5'd4: item_row = 5'd16;
                 default: ;
             endcase
             3'd6: case (item)
@@ -327,7 +332,7 @@ package ui_pkg;
             3'd1: last_item = 5'd16;
             3'd2: last_item = 5'd5;
             3'd3: last_item = 5'd5;
-            3'd4: last_item = 5'd2;
+            3'd4: last_item = 5'd4;
             3'd5: last_item = 5'd0;
             3'd6: last_item = 5'd10;
             3'd7: last_item = 5'd19;

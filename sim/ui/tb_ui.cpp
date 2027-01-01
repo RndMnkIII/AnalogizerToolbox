@@ -854,8 +854,8 @@ int main(int argc, char** argv) {
     // tras la bienvenida, el resumen de lo que hay en el fichero
     CHECK(t->d_info && t->d_disk_ok, "sin resumen al arrancar");
     CHECK(has(4, "YOUR analogizer.bin"), "titulo del resumen");
-    CHECK(has(9, "Analogizer") && has(9, "ENABLED"), "resumen: activado");
-    CHECK(has(10, "YPbPr component"), "resumen: video");
+    CHECK(has(8, "Analogizer") && has(8, "ENABLED"), "resumen: activado");
+    CHECK(has(9, "YPbPr component"), "resumen: video");
     CHECK(has(11, "ON"), "resumen: SOG");
     CHECK(has(12, "Nintendo 64, up to 4"), "resumen: SNAC");
     CHECK(has(14, "Ports 1,2 to P1,P2"), "resumen: jugadores");
@@ -884,7 +884,7 @@ int main(int argc, char** argv) {
           has(21, "OK") && !has(21, "cancel"), "texto del aviso a 31 kHz");
     capture("02b_aviso_31k_video");
     press(KA);
-    press(SEL); CHECK(t->d_info && has(10, "YPbPr component") && has(24, "NOT SAVED"),
+    press(SEL); CHECK(t->d_info && has(9, "YPbPr component") && has(24, "NOT SAVED"),
                       "resumen con cambios pendientes");
     press(START); CHECK(!t->d_info && t->d_msg == 3, "START en el resumen no graba (msg %d)", t->d_msg);
     for (int i = 0; i < 3; i++) press(UP);
@@ -1056,7 +1056,7 @@ int main(int argc, char** argv) {
         capture("23_resumen_sin_fichero");
         press(KA); CHECK(!t->d_info && has(28, "NO FILE: PRESS START"), "al menu sin fichero");
         press(START); run(5000);
-        press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(9, "ENABLED"),
+        press(SEL); CHECK(t->d_disk_ok && has(4, "YOUR analogizer.bin") && has(8, "ENABLED"),
                           "tras grabar, el resumen ya lee el fichero");
         // fichero con scandoubler: ya sale a 31 kHz, el aviso de CRT se queda
         start(1, (1u << 5) | (5u << 10));
@@ -1089,19 +1089,41 @@ int main(int argc, char** argv) {
               has(16, "changes to 15 kHz"), "al salir de CRT avisa (%d)", t->d_notice);
         press(KA);
         start(1, 0);                                  // cuatro ceros
-        CHECK(has(9, "DISABLED"), "resumen desactivado");
-        CHECK(!has(10, "RGBS") && !has(12, "None") && has(18, "00 00 00 00"), "campos sin valor");
+        CHECK(has(8, "DISABLED"), "resumen desactivado");
+        CHECK(!has(9, "RGBS") && !has(12, "None") && has(18, "00 00 00 00"), "campos sin valor");
         capture("24_resumen_desactivado");
         // SNAC 0x07, video 12, region 7, asignacion 9: fuera de las listas
         start(1, 0x07u | (1u << 5) | (9u << 6) | (12u << 10) | (7u << 16));
-        CHECK(has(10, "UNKNOWN (0x0C)"), "video desconocido");
+        CHECK(has(9, "UNKNOWN (0x0C)"), "video desconocido");
         CHECK(has(12, "UNKNOWN (0x07)"), "SNAC desconocido");
         CHECK(has(14, "UNKNOWN (0x09)"), "asignacion desconocida");
         CHECK(has(15, "UNKNOWN (0x07)"), "region desconocida");
         capture("25_resumen_desconocido");
+        // lineas y giro (bits 20 a 23): cargar, mostrar, cambiar y componer
+        start(1, (1u << 5) | (2u << 10) | (1u << 20) | (2u << 22));
+        CHECK(has(10, "480i/576i") && has(10, "TURN 90 CCW"), "resumen: lineas y giro");
+        CHECK(has(18, "20 08 90 00"), "resumen: bytes con lineas y giro");
+        capture("27_resumen_lineas");
+        press(KX);
+        for (int i = 0; i < 4; i++) press(RIGHT);
+        CHECK(t->d_page == 4 && has(14, "480i/576i") && has(16, "90 CCW"), "SETUP: lineas y giro");
+        for (int i = 0; i < 3; i++) press(DOWN);
+        press(KA);
+        CHECK(t->d_composed == ((1u << 5) | (2u << 10) | (2u << 20) | (2u << 22)) && has(14, "480p/576p") &&
+              has(15, "31 kHz"), "a 480p: %08x", t->d_composed);
+        capture("28_setup_480p");
+        press(KA); CHECK(has(14, "NATIVE") && !has(15, "31 kHz"), "a nativo");
+        press(DOWN); CHECK(t->d_cur == 4, "cursor en el giro %d", t->d_cur);
+        press(KA); CHECK(has(16, "OFF"), "sin giro");
+        CHECK(t->d_composed == ((1u << 5) | (2u << 10)), "todo a 0: %08x", t->d_composed);
+        press(KA); CHECK(t->d_composed == ((1u << 5) | (2u << 10) | (1u << 22)), "CW: %08x", t->d_composed);
+        press(DOWN); CHECK(t->d_cur == 0, "la lista da la vuelta");
+        // valor 3, reservado: se ensena, pero se carga como 0 y se graba corregido
+        start(1, (1u << 5) | (3u << 20) | (3u << 22));
+        CHECK(has(10, "UNKNOWN") && t->d_composed == (1u << 5), "reservados: %08x", t->d_composed);
         // sin mando SNAC no hay jugadores que mostrar; PlayStation pide B
         start(1, (1u << 5) | (4u << 10) | (4u << 16) | (1u << 14) | (1u << 15));
-        CHECK(has(10, "Y/C PAL") && has(12, "None - Pocket/Dock pads") && has(15, "Force PAL"),
+        CHECK(has(9, "Y/C PAL") && has(12, "None - Pocket/Dock pads") && has(15, "Force PAL"),
               "resumen sin SNAC");
         CHECK(!has(14, "Port"), "jugadores sin SNAC");
         CHECK(has(16, "OFF") && has(17, "ON"), "LCD y OSD al reves");
@@ -1213,7 +1235,7 @@ int main(int argc, char** argv) {
         press(L1); save();
         CHECK(t->save_mask == 2 && t->save_word2 == 0x82000000u && t->d_msg == 5, "solo crtcfg.bin: %d %08x",
               t->save_mask, t->save_word2);
-        press(SEL); CHECK(has(20, "RGBS") && has(22, "82 00 00 00") && has(10, "RGsB"), "los dos, distintos");
+        press(SEL); CHECK(has(20, "RGBS") && has(22, "82 00 00 00") && has(9, "RGsB"), "los dos, distintos");
         press(KA);
         to(1); pick();                                // JT: RGsB
         press(RIGHT); CHECK(t->d_page == 0 && has(28, "NOT SAVED"), "el cambio de JT se avisa en otra pestana");
@@ -1299,7 +1321,7 @@ int main(int argc, char** argv) {
         t->res_stage = 2; t->res_code = 2; t->res_file = 1;
         save();
         CHECK(t->save_mask == 2 && has(28, "ERROR 2 ON crtcfg.bin"), "solo crtcfg.bin: %d", t->save_mask);
-        press(SEL); CHECK(has(10, "RGBS") && has(20, "Not found"), "nada cambio en la tarjeta");
+        press(SEL); CHECK(has(9, "RGBS") && has(20, "Not found"), "nada cambio en la tarjeta");
         t->res_stage = 0; t->res_code = 0; t->res_file = 0;
         t->on_disk2 = 0; t->file_word2 = 0;
     }
