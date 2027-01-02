@@ -33,6 +33,7 @@ module ui_view
     input  wire [2:0]  region,
     input  wire [1:0]  lines,         // 0 nativo, 1 480i/576i, 2 480p/576p
     input  wire [1:0]  turn,          // 0 sin giro, 1 CW, 2 CCW
+    input  wire [1:0]  rate,          // 0 Auto, 1 la del juego, 2 la de la tele
     input  wire [31:0] composed,
     input  wire [3:0]  msg,
     input  wire [2:0]  err_code,
@@ -236,7 +237,18 @@ module ui_view
     localparam [8*38-1:0] T_SRUN   = "RUNNING                               ";
     localparam [8*38-1:0] T_SPAUSE = "PAUSED                                ";
 
-    localparam [8*38-1:0] T_L31K   = "31 kHz: not for 15 kHz-only TVs       ";
+    // SETUP, imagen en la tele: valores (columna 22) y avisos del resultado
+    localparam [8*38-1:0] T_NOFMT  = "RGB/YPbPr only                        ";
+    localparam [8*38-1:0] T_NO480  = "needs 480 lines                       ";
+    localparam [8*38-1:0] T_RAUTOG = "AUTO>ORIGINAL                         ";
+    localparam [8*38-1:0] T_RAUTOS = "AUTO>TV STD                           ";
+    localparam [8*38-1:0] T_RGAME  = "ORIGINAL                              ";
+    localparam [8*38-1:0] T_RSTD   = "TV STANDARD                           ";
+    localparam [8*38-1:0] T_HGAME  = "game's rate                           ";
+    localparam [8*38-1:0] T_HSTD   = "59.94/50 Hz                           ";
+    localparam [8*38-1:0] T_L31K   = "31 kHz can damage a 15 kHz only CRT   ";
+    localparam [8*38-1:0] T_LRATE  = "The TV may not accept this rate       ";
+    localparam [8*38-1:0] T_LFAST  = "Some games run slightly faster        ";
 
     // lineas (9) y giro (6): valores de SETUP y del resumen
     function automatic [7:0] lines_c(input [1:0] v, input [5:0] i);
@@ -253,6 +265,14 @@ module ui_view
             s = (v == 2'd0) ? "OFF   " : (v == 2'd1) ? "90 CW " :
                 (v == 2'd2) ? "90 CCW" : "??    ";
             turn_c = (i <= 6'd5) ? s[8*(6'd5 - i) +: 8] : 8'h20;
+        end
+    endfunction
+    function automatic [7:0] rate_c(input [1:0] v, input [5:0] i);      // resumen (6)
+        reg [8*6-1:0] s;
+        begin
+            s = (v == 2'd0) ? "AUTO  " : (v == 2'd1) ? "ORIG  " :
+                (v == 2'd2) ? "TV STD" : "??    ";
+            rate_c = (i <= 6'd5) ? s[8*(6'd5 - i) +: 8] : 8'h20;
         end
     endfunction
 
@@ -474,11 +494,16 @@ module ui_view
     wire is_sel = jt_tab ? (jt_n == {1'b0, jt_right ? jt_ssel : jt_vsel})
                          : sel_ok && (item == sel_idx);
 
-    wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : (item == 5'd2) ? osd :
-                      (item == 5'd3) ? (lines != 2'd0) : (turn != 2'd0);
     // lineas y giro solo valen con RGBS, RGsB e YPbPr; el giro, ademas, con 480 lineas
     wire lines_use  = ena && (video <= 4'd2);
     wire turn_use   = lines_use && (lines != 2'd0);
+    // Auto: la frecuencia de la tele con YPbPr y con 480 lineas; la del juego con lo demas
+    wire rate_std   = (rate == 2'd2) || (rate == 2'd0 && (video == 4'd2 || turn_use));
+    wire res_31k    = (video >= 4'd5) || (turn_use && lines == 2'd2);
+
+    wire general_on = (item == 5'd0) ? ena : (item == 5'd1) ? screen_on : (item == 5'd2) ? osd :
+                      (item == 5'd3) ? (lines_use && lines != 2'd0) :
+                      (item == 5'd4) ? rate_std : (turn_use && turn != 2'd0);
 
     //------------------------------------------------------ tarjetas de mandos
     wire       card_area = (page_q == PG_PAD) && (row_q >= 5'd9) && (row_q <= 5'd24) &&
@@ -726,16 +751,16 @@ module ui_view
                             if (vi == 6'd12) ch = hexc(unk_v[3:0]);
                         end
                     end
-                    INFO_LINES: begin          // "480i/576i  TURN 90 CCW"
+                    INFO_LINES: begin          // "480i/576i 90 CCW TV STD"
                         if (!f_ena) begin ch = (vi == 6'd0) ? "-" : " "; pal = PL_GREY; end
                         else begin
-                            pal = (f_video <= 4'd2) ? PL_TXT : PL_GREY;
+                            ch = " "; pal = (f_video <= 4'd2) ? PL_TXT : PL_GREY;
                             if (vi <= 6'd8) ch = lines_c(disk_word[21:20], vi);
                             else if (disk_word[23:22] != 2'd0) begin
-                                case (vi)
-                                    6'd11: ch = "T"; 6'd12: ch = "U"; 6'd13: ch = "R"; 6'd14: ch = "N";
-                                    default: ch = (vi >= 6'd16 && vi <= 6'd21) ? turn_c(disk_word[23:22], vi - 6'd16) : 8'h20;
-                                endcase
+                                if (vi >= 6'd10 && vi <= 6'd15) ch = turn_c(disk_word[23:22], vi - 6'd10);
+                            end
+                            if (vi >= 6'd17 && vi <= 6'd22) begin
+                                ch = rate_c(disk_word[25:24], vi - 6'd17); pal = PL_TXT;
                             end
                         end
                     end
@@ -849,20 +874,42 @@ module ui_view
                         else               ch = general_on ? CH_TOG_ON_1 : CH_TOG_OFF_1;
                         pal = on_cur ? PL_SEL : general_on ? PL_AMB : PL_GREY;
                     end
-                    if (is_item && item >= 5'd3 && col_q >= 6'd24 && col_q <= 6'd32) begin
-                        ti = col_q - 6'd24;
-                        ch = (item == 5'd3) ? lines_c(lines, ti) : turn_c(turn, ti);
-                        if (!on_cur) pal = ((item == 5'd3) ? lines_use : turn_use) ? PL_AMB : PL_GREY;
+                    if (is_item && item >= 5'd3 && col_q >= 6'd22 && col_q <= 6'd36) begin
+                        ti = col_q - 6'd22;
+                        case (item)
+                            5'd3:    ch = (video > 4'd2) ? txt(T_NOFMT, ti) : lines_c(lines, ti);
+                            5'd4:    ch = (rate == 2'd1) ? txt(T_RGAME, ti) : (rate == 2'd2) ? txt(T_RSTD, ti) :
+                                          rate_std ? txt(T_RAUTOS, ti) : txt(T_RAUTOG, ti);
+                            default: ch = (video > 4'd2) ? txt(T_NOFMT, ti) :
+                                          (lines == 2'd0) ? txt(T_NO480, ti) : turn_c(turn, ti);
+                        endcase
+                        if (!on_cur) pal = (item == 5'd3 ? lines_use : item == 5'd4 ? ena : turn_use) ? PL_AMB : PL_GREY;
                     end
-                    // 480p/576p: aviso en lugar de los aparatos en los que vale
-                    if (row_q == 5'd15 && lines == 2'd2 && lines_use && col_q <= 6'd36 && col_q >= 6'd7) begin
-                        ti = col_q - 6'd7; ch = txt(T_L31K, ti); pal = PL_RED;
+                    // lo que va a salir: "480p/576p 59.94/50 Hz 31 kHz", y su aviso
+                    if (row_q == 5'd17 && col_q >= 6'd10 && col_q <= 6'd36) begin
+                        pal = PL_TXT; ti = col_q - 6'd10;
+                        if (!ena)               ch = (ti == 6'd0) ? "-" : " ";
+                        else if (ti <= 6'd8)    ch = lines_c(lines_use ? lines : 2'd0, ti);
+                        else if (ti >= 6'd10 && ti <= 6'd20)
+                                                ch = rate_std ? txt(T_HSTD, ti - 6'd10) : txt(T_HGAME, ti - 6'd10);
+                        else if (ti == 6'd22)   ch = res_31k ? "3" : "1";
+                        else if (ti == 6'd23)   ch = res_31k ? "1" : "5";
+                        else if (ti == 6'd24)   ch = "k";
+                        else if (ti == 6'd25)   ch = "H";
+                        else if (ti == 6'd26)   ch = "z";
+                        else                    ch = " ";
                     end
-                    if (row_q == 5'd20 && col_q >= 6'd10 && col_q <= 6'd14) begin
+                    if (row_q == 5'd18 && ena && col_q >= 6'd3 && col_q <= 6'd37) begin
+                        ti = col_q - 6'd3;
+                        if (res_31k)                           begin ch = txt(T_L31K, ti);  pal = PL_RED;  end
+                        else if (video == 4'd2 && !rate_std)   begin ch = txt(T_LRATE, ti); pal = PL_AMB;  end
+                        else if (rate_std)                     begin ch = txt(T_LFAST, ti); pal = PL_GREY; end
+                    end
+                    if (row_q == 5'd22 && col_q >= 6'd10 && col_q <= 6'd14) begin
                         ti = col_q - 6'd10; {pal, ch} = sog_chip(ti[2:0], sog_file);
                     end
-                    if (row_q == 5'd22 && col_q >= 6'd10 && col_q <= 6'd13) begin
-                        ti = col_q - 6'd10; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
+                    if (row_q == 5'd22 && col_q >= 6'd26 && col_q <= 6'd29) begin
+                        ti = col_q - 6'd26; {pal, ch} = ab_graphic(ti[1:0], ab_of(snac));
                     end
                 end
 

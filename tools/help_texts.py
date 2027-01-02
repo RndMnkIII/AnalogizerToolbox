@@ -155,10 +155,19 @@ def build():
         ("idea", "Only the cores that support it use it. The others show their native picture.",
          "Solo lo usan los cores que lo admiten. Los demás sacan su imagen nativa.")]
     h[("SETUP", 4)] = [("explain",
+        "Refresh rate. Arcade games run at their own rate, and some TVs want exactly 59.94 Hz, or 50 Hz in PAL.",
+        "Frecuencia de refresco. Cada arcade va a la suya y algunas teles quieren justo 59,94 Hz, o 50 Hz en PAL."),
+        ("idea", "AUTO picks the TV standard for YPbPr and for 480i or 480p, and the game's original rate for the rest.",
+         "AUTO elige la estándar de la tele con YPbPr y con 480i o 480p, y la original del juego con lo demás."),
+        ("surprised", "With TV STANDARD some games run slightly faster. With ORIGINAL, a TV on YPbPr may not show a picture.",
+         "Con TV STANDARD algunos juegos van algo más rápidos. Con ORIGINAL, una tele por YPbPr puede no dar imagen."),
+        ("idea", "Cores take it when they start, and only those that support it.",
+         "Los cores la aplican al arrancar, y solo los que la admiten.")]
+    h[("SETUP", 5)] = [("explain",
         "Turn the picture 90 degrees, so vertical games stand upright on a horizontal TV. CW is clockwise, CCW the other way.",
         "Gira la imagen 90 grados, para ver de pie los juegos verticales en una tele horizontal. CW es a la derecha y CCW a la izquierda."),
-        ("idea", "It needs 480i or 480p in the option above, and a core that supports it. It adds one frame of delay.",
-         "Necesita 480i o 480p en la opción de arriba y un core que lo admita. Añade un cuadro de retardo.")]
+        ("idea", "It needs 480i or 480p in Lines on TV, and a core that supports it. It adds one frame of delay.",
+         "Necesita 480i o 480p en Lines on TV y un core que lo admita. Añade un cuadro de retardo.")]
 
     # ------------------------------------------------------------------- PADS
     h[("PADS", 0)] = [

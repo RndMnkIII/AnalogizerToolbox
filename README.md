@@ -68,7 +68,7 @@ files as they are on the SD card:
 |---|---|
 | `Analogizer` | `ENABLED`, or `DISABLED (not used)` if the file turns it off |
 | `Video` | Saved video output |
-| `Lines` | Lines on the TV: native, 480i/576i or 480p/576p, and the rotation if there is one |
+| `Picture` | Lines on the TV (native, 480i/576i or 480p/576p), the rotation if there is one, and the refresh rate (`AUTO`, `ORIG` or `TV STD`) |
 | `SOG switch` | Position the adapter's SOG switch must be in |
 | `SNAC` | SNAC controller type |
 | `A/B switch` | A/B switch position for that controller |
@@ -107,10 +107,26 @@ Moving the cursor changes nothing: you have to press A.
 | **SNAC** | Controller on the SNAC port: none, DB15, NES, SNES, PC Engine (2 and 6 buttons, multitap), DB15 Fast, SNES with A/B↔X/Y, PS/2 keyboard and mouse (four combinations), PlayStation digital or analog, JVS board or Nintendo 64 |
 | **MAP** | Which SNAC port each player gets (P1 to P4) |
 | **REG** | Region: auto detect (falling back to NTSC, PAL or other) or force one |
-| **SETUP** | Enable Analogizer, keep the Pocket screen on, core OSD on Analogizer, lines on the TV (native, 480i/576i or 480p/576p) and picture rotation |
+| **SETUP** | Enable Analogizer, keep the Pocket screen on, core OSD on Analogizer, and the [picture on the TV](#picture-on-tv): lines, refresh rate and rotation |
 | **PADS** | [Test controllers](#testing-controllers-pads) (does not change any file) |
 | **CRT** | [Test video modes](#testing-video-crt) (only changes the file if you press Y and then START) |
 | **JT** | The [jtcores](#jotegos-cores-jtcores)' own settings (`crtcfg.bin`) |
+
+<a id="picture-on-tv"></a>
+**Picture on TV**, in SETUP, is for the cores that support it:
+
+| Option | Values | Needs |
+|---|---|---|
+| Lines on TV | `NATIVE`, `480i/576i`, `480p/576p` | RGBS, RGsB or YPbPr |
+| Refresh rate | `AUTO`, `ORIGINAL`, `TV STANDARD` (59.94 Hz, 50 Hz in PAL) | |
+| Turn picture | `OFF`, `90 CW`, `90 CCW` (stands vertical games upright) | 480 lines |
+
+- `AUTO` shows what it picks: the TV standard for YPbPr and for 480 lines, the game's original rate for the rest. RGB monitors
+  and CRTs usually take odd rates; a TV on YPbPr often does not.
+- What does not apply to the chosen video output is grey, with the reason, and A does not change it.
+- `RESULT` sums up the signal. Below it is a warning if it is 31 kHz, if the TV may not accept the rate, or if games may run
+  slightly faster.
+- Cores take the refresh rate when they start.
 
 ### 3. Saving
 
@@ -370,6 +386,12 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 
 ## What's new
 
+**1.2.0**
+- **Refresh rate** (Auto, original, TV standard) in the SETUP tab, saved in bits 24 and 25 of `analogizer.bin`.
+- SETUP puts lines, refresh rate and rotation together, greys out what does not apply and shows the resulting signal.
+- The bits of `analogizer.bin` this version does not know are no longer erased when saving.
+- The format has its own [reference](docs/analogizer-bin.md), with examples for other tools and cores.
+
 **1.1.0** (1 Jan 2027)
 - **Lines on TV** (native, 480i/576i, 480p/576p) and **Turn picture** (90° CW or CCW) in the SETUP tab, saved in
   bits 20 to 23 of `analogizer.bin`. Only the cores that implement them use them.
@@ -456,23 +478,17 @@ part of `analogizer.bin`: the Pocket stores them for this core.
 | 14 | Blank the Pocket screen |
 | 15 | OSD on Analogizer |
 | 18:16 | Region |
-| 19 | Reserved (0) |
+| 19 | Reserved |
 | 21:20 | Lines: 0 native (240p/288p), 1 480i/576i, 2 480p/576p, 3 reserved |
 | 23:22 | Rotation: 0 none, 1 90° clockwise (CW), 2 90° counter-clockwise (CCW), 3 reserved |
-| 31:24 | Reserved (0) |
+| 25:24 | Refresh rate: 0 Auto, 1 original, 2 TV standard (59.94 Hz, 50 Hz in PAL), 3 reserved |
+| 31:26 | Reserved |
 
-Bits 20 to 23 are new in version 1.1.0. Rules for the cores:
+The full reference, with the rules for tools and cores, is in [docs/analogizer-bin.md](docs/analogizer-bin.md), and there are
+[over a hundred examples](docs/analogizer-bin-vectors.json) to test any program that reads or writes the file.
 
-- **Lines** applies only to video types 0, 1 and 2 (RGBS, RGsB and YPbPr). On a game running at 50 Hz,
-  480i means 576i and 480p means 576p.
-- **Rotation** needs 480i or 480p; with native lines it is ignored.
-- The reserved value 3 is taken as 0. A file from an earlier version has these bits at 0: native picture,
-  no rotation.
-- 480p and 576p are 31 kHz: they can damage a CRT that only does 15 kHz.
-- Only the cores that implement it use it; the others do not look at these bits.
-
-Same rules as the official tool: with Analogizer disabled four zeroes are written;
-with SNAC at `None` the assignment is 0.
+With Analogizer disabled four zeroes are written; with SNAC at `None` the assignment is 0. The reserved bits are saved as
+they were in the file.
 
 ## `crtcfg.bin` format (jtcores)
 
