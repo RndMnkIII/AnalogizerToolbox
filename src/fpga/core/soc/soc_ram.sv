@@ -1,5 +1,5 @@
 //------------------------------------------------------------------------------
-// soc_ram.sv - 32 KB: programa, datos y muestras. Dos puertos, un reloj.
+// soc_ram.sv - 64 KB: programa, datos y muestras. Dos puertos, un reloj.
 //   A  solo lectura   (instrucciones y PCM)
 //   B  lectura/escritura con habilitacion por byte   (datos)
 // Una memoria por byte, para que Quartus las infiera en M10K con su contenido.
@@ -8,9 +8,9 @@
 `timescale 1ns/1ps
 module soc_ram #(parameter FILE0 = "", FILE1 = "", FILE2 = "", FILE3 = "") (
     input  wire        clk,
-    input  wire [12:0] a_addr,
+    input  wire [13:0] a_addr,
     output wire [31:0] a_q,
-    input  wire [12:0] b_addr,
+    input  wire [13:0] b_addr,
     input  wire [3:0]  b_we,
     input  wire [31:0] b_d,
     output wire [31:0] b_q
@@ -23,14 +23,14 @@ endmodule
 
 module soc_ram_lane #(parameter FILE = "") (
     input  wire        clk,
-    input  wire [12:0] a_addr,
+    input  wire [13:0] a_addr,
     output reg  [7:0]  a_q,
-    input  wire [12:0] b_addr,
+    input  wire [13:0] b_addr,
     input  wire        b_we,
     input  wire [7:0]  b_d,
     output reg  [7:0]  b_q
 );
-    (* ramstyle = "M10K, no_rw_check" *) reg [7:0] mem [0:8191];
+    (* ramstyle = "M10K, no_rw_check" *) reg [7:0] mem [0:16383];
     initial $readmemh(FILE, mem);
     always @(posedge clk) a_q <= mem[a_addr];
     always @(posedge clk) begin

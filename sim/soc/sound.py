@@ -1,9 +1,8 @@
-"""Guion corto: solo sonido. Sintonia, efecto y canal izquierdo."""
-print("wait 110")
-for k in ("200", "2", "10"):                # pestana SOUND, PCM, tocar
-    print("key", k)
-print("wait 6")
-for k in ("2", "10"):                       # canal izquierdo
-    print("key", k)
-print("wait 30")
+"""Guion corto: la cancion desde el arranque, con la pestana de sonido abierta."""
+print("wait 20")
+print("key 200")
+print("wait 100")
+print("shot s1_sonido")
+print("wait 250")
+print("shot s2_sonido")
 print("dump profiles.bin")

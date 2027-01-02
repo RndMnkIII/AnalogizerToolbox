@@ -2,7 +2,7 @@
 // soc_top.sv - Toolbox 2 (prototipo): la maquina.
 //
 //   CPU   VexRiscv RV32IM, cache de instrucciones de 2 KB, 48 MHz
-//   RAM   32 KB para programa, datos y muestras
+//   RAM   64 KB para programa, datos y muestras
 //   Video capa de texto 40x30 de Toolbox 1.x (text_layer) y sus tiempos
 //   Audio YM2151 (jt51) + 8 voces PCM (pcm8)
 //
@@ -70,7 +70,7 @@ module soc_top #(
     //---------------------------------------------------------------------- RAM
     // puerto A: el PCM pasa delante de las instrucciones (como mucho 8 bytes por muestra)
     wire        p_req;
-    wire [14:0] p_addr;
+    wire [15:0] p_addr;
     reg         p_ack = 1'b0;
     reg  [1:0]  p_lane = 2'd0;
     wire        p_go = p_req && !p_ack;
@@ -78,8 +78,8 @@ module soc_top #(
     wire [3:0]  region = da[29:26];
     wire        d_wr = d_go && dwe;
     soc_ram #(.FILE0(FW0), .FILE1(FW1), .FILE2(FW2), .FILE3(FW3)) u_ram (
-        .clk(clk48), .a_addr(p_go ? p_addr[14:2] : ia[12:0]), .a_q(iq),
-        .b_addr(da[12:0]), .b_we((d_wr && region == 4'd0) ? dsel : 4'd0), .b_d(dd), .b_q(ram_q)
+        .clk(clk48), .a_addr(p_go ? p_addr[15:2] : ia[13:0]), .a_q(iq),
+        .b_addr(da[13:0]), .b_we((d_wr && region == 4'd0) ? dsel : 4'd0), .b_d(dd), .b_q(ram_q)
     );
     always @(posedge clk48) begin
         p_ack  <= p_go;

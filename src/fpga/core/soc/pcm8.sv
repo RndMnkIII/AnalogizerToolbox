@@ -21,33 +21,33 @@ module pcm8 (
     input  wire [31:0] wr_data,
     output wire [7:0]  busy,                 // voces sonando
     output reg         mem_req,
-    output reg  [14:0] mem_addr,
+    output reg  [15:0] mem_addr,
     input  wire        mem_ack,              // mem_data valido en este ciclo
     input  wire [7:0]  mem_data,
     output reg  signed [15:0] left, right
 );
-    (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] r_start [0:7];
-    (* ramstyle = "MLAB, no_rw_check" *) reg [14:0] r_end   [0:7];
+    (* ramstyle = "MLAB, no_rw_check" *) reg [15:0] r_start [0:7];
+    (* ramstyle = "MLAB, no_rw_check" *) reg [15:0] r_end   [0:7];
     (* ramstyle = "MLAB, no_rw_check" *) reg [15:0] r_step  [0:7];
     (* ramstyle = "MLAB, no_rw_check" *) reg [16:0] r_ctl   [0:7];
-    (* ramstyle = "MLAB, no_rw_check" *) reg [26:0] r_pos   [0:7];     // 15.12
+    (* ramstyle = "MLAB, no_rw_check" *) reg [27:0] r_pos   [0:7];     // 16.12
     reg [7:0] on = 8'd0, kick = 8'd0;
     assign busy = on | kick;
 
     wire [2:0] wv = wr_addr[4:2];
     always @(posedge clk) if (wr) case (wr_addr[1:0])
-        2'd0: r_start[wv] <= wr_data[14:0];
-        2'd1: r_end[wv]   <= wr_data[14:0];
+        2'd0: r_start[wv] <= wr_data[15:0];
+        2'd1: r_end[wv]   <= wr_data[15:0];
         2'd2: r_step[wv]  <= wr_data[15:0];
         2'd3: r_ctl[wv]   <= wr_data[16:0];
     endcase
 
     localparam [2:0] IDLE = 0, LOAD = 1, CHECK = 2, FETCH = 3, MUL_L = 4, MUL_R = 5, NEXT = 6, DONE = 7;
     reg [2:0]  st = IDLE, v = 3'd0;
-    reg [14:0] s_start, s_end;
+    reg [15:0] s_start, s_end;
     reg [15:0] s_step;
     reg [16:0] s_ctl;
-    reg [26:0] pos;
+    reg [27:0] pos;
     reg signed [7:0]  smp;
     reg signed [19:0] acc_l, acc_r;
     wire [7:0] vol = st == MUL_L ? s_ctl[7:0] : s_ctl[15:8];
@@ -68,16 +68,16 @@ module pcm8 (
                 st <= (kick[v] || on[v]) ? CHECK : NEXT;
             end
             CHECK:
-                if (pos[26:12] >= s_end) begin
+                if (pos[27:12] >= s_end) begin
                     if (s_ctl[16] && s_start < s_end) pos <= {s_start, 12'd0};
                     else begin on[v] <= 1'b0; st <= NEXT; end
-                end else begin mem_req <= 1'b1; mem_addr <= pos[26:12]; st <= FETCH; end
+                end else begin mem_req <= 1'b1; mem_addr <= pos[27:12]; st <= FETCH; end
             FETCH: begin
                 mem_req <= !mem_ack;
                 if (mem_ack) begin smp <= mem_data; st <= MUL_L; end
             end
             MUL_L: begin acc_l <= acc_l + prod; st <= MUL_R; end
-            MUL_R: begin acc_r <= acc_r + prod; r_pos[v] <= pos + {11'd0, s_step}; st <= NEXT; end
+            MUL_R: begin acc_r <= acc_r + prod; r_pos[v] <= pos + {12'd0, s_step}; st <= NEXT; end
             NEXT: if (v == 3'd7) st <= DONE; else begin v <= v + 3'd1; st <= LOAD; end
             DONE: begin left <= sat(acc_l); right <= sat(acc_r); st <= IDLE; end
         endcase
