@@ -40,27 +40,69 @@ def sweep(x, f0, f1, decay):
     return np.sin(2 * np.pi * np.cumsum(f) / R)
 
 
+def room(x, sr, wet=.3, tail=450, dark=5000):
+    """Reverberacion grabada en la propia muestra: el hardware no tiene, y es lo que da profundidad."""
+    n = int(sr * tail / 1000)
+    ir = band(noise(n), 250, dark, sr) * np.exp(-np.arange(n) / (sr * tail / 5000))
+    w = np.convolve(x, ir)
+    x = np.concatenate([x, np.zeros(len(w) - len(x))])
+    return x + w * wet * np.abs(x).max() / np.abs(w).max()
+
+
+def saws(x, f, n=7, width=.011):
+    """Diente de sierra de n voces desafinadas."""
+    return sum(2 * ((f * (1 + width * (k / (n - 1) * 2 - 1)) * x + rng.uniform()) % 1) - 1 for k in range(n)) / n
+
+
+def hz(midi):
+    return 440 * 2 ** ((midi - 69) / 12)
+
+
 def kick():
-    x = t(230)
-    return np.tanh(3.2 * sweep(x, 330, 46, 20) * env(x, 95)) + 0.35 * band(noise(len(x)), 1800) * env(x, 3)
+    """Redondo y corto, sin distorsion ni chasquido."""
+    x = t(210)
+    return sweep(x, 150, 47, 22) * env(x, 85) * np.minimum(x / .002, 1)
 
 
 def clap():
-    x = t(230)
-    e = sum(env(np.maximum(x - d, 0), 5) * (x >= d) for d in (0, .011, .022)) + 1.1 * env(np.maximum(x - .032, 0), 60) * (x >= .032)
-    return np.tanh(1.8 * band(noise(len(x)), 900, 5200) * e)
+    """Entre chasquido de dedos y palmada, con sala."""
+    x = t(70)
+    e = sum(env(np.maximum(x - d, 0), 4) * (x >= d) for d in (0, .009)) + .7 * env(np.maximum(x - .016, 0), 18) * (x >= .016)
+    return room(band(noise(len(x)), 1300, 4200) * e, R, .35, 130)
 
 
-def crash():
-    x = t(750)
-    metal = sum(np.sign(np.sin(2 * np.pi * f * x)) for f in (2110, 2957, 3511, 4231, 5347, 6317)) / 6
-    return band(0.5 * metal + noise(len(x)), 2600) * env(x, 230)
+def shaker():
+    x = t(60)
+    return band(noise(len(x)), 4800, 7600) * np.minimum(x / .012, 1) * env(x, 16)
 
 
-def snare():
-    x = t(190)
-    body = sweep(x, 330, 180, 15) * env(x, 38)
-    return np.tanh(1.6 * (0.7 * body + 0.9 * band(noise(len(x)), 1100, 7000) * env(x, 55)))
+def chord(notes):
+    """Acorde de dientes de sierra con el filtro cerrandose: el golpe del house melodico."""
+    sr, n = 48000, int(48000 * .55)
+    x = np.arange(n) / sr
+    a = sum(saws(x, hz(m)) for m in notes)
+    out, zi, sos = np.zeros(n), np.zeros((2, 2)), None
+    for i in range(0, n, 240):
+        cut = 800 + 5600 * np.exp(-x[i] / .13)
+        sos = butter(4, cut, "low", fs=sr, output="sos")
+        out[i:i + 240], zi = sosfilt(sos, a[i:i + 240], zi=zi)
+    out *= np.minimum(x / .004, 1) * np.exp(-x / .3)
+    return room(resample_poly(out, 1, 3), R, .4, 420)
+
+
+def vox():
+    """Una voz que no dice nada: 'ah' que se cierra en 'oh'. Nota base: si 4 (71)."""
+    sr, n = 48000, int(48000 * .42)
+    x = np.arange(n) / sr
+    f = hz(71) * (1 + .004 * np.sin(2 * np.pi * 5.2 * x) * np.minimum(x / .2, 1) - .03 * np.exp(-x / .018))
+    src = sum(2 * ((np.cumsum(f) / sr * d + p) % 1) - 1 for d, p in ((.996, .1), (1, .5), (1.004, .8))) + .12 * noise(n)
+    out = 0
+    for (f0, f1), q, g in (((820, 520), 130, 1), ((1250, 900), 150, .7), ((2750, 2600), 220, .3), ((3600, 3500), 300, .18)):
+        one = [sosfilt(butter(1, [c - q / 2, c + q / 2], "band", fs=sr, output="sos"), src) for c in (f0, f1)]
+        mix = np.minimum(x / .25, 1)
+        out = out + g * (one[0] * (1 - mix) + one[1] * mix)
+    out *= np.minimum(x / .018, 1) * np.exp(-np.maximum(x - .12, 0) / .11)
+    return room(resample_poly(out, 1, 3), R, .4, 380)
 
 
 def hat(decay, ms):
@@ -117,8 +159,8 @@ def vocoder(text, notes, speed=115, pitch=45):
     a = a[on[0]:on[-1]]
     a = np.concatenate([a, np.zeros(int(sr * .05))])
     x = np.arange(len(a)) / sr
-    car = sum(2 * ((440 * 2 ** ((n - 69) / 12) * c * x) % 1) - 1 for n in notes for c in (0.996, 1.004)) / len(notes)
-    car = car + 0.35 * noise(len(a))
+    car = sum(2 * ((hz(n) * c * x + rng.uniform()) % 1) - 1 for n in notes for c in (0.991, 0.996, 1, 1.004, 1.009)) / len(notes)
+    car = car + 0.5 * noise(len(a))
     edge = np.geomspace(140, 7200, 21)
     low = butter(2, 38, "low", fs=sr, output="sos")
     out = 0
@@ -127,14 +169,15 @@ def vocoder(text, notes, speed=115, pitch=45):
         out = out + sosfilt(bp, car) * np.maximum(sosfilt(low, np.abs(sosfilt(bp, a))), 0) * (hi / 900) ** 0.35
     out = resample_poly(out, 11025, sr)
     out = band(out, 120, None, 11025)
-    return np.tanh(3.0 * out / np.abs(out).max())
+    return room(np.tanh(1.8 * out / np.abs(out).max()), 11025, .35, 500)
 
 
-S = [("KICK", kick(), R), ("SNARE", snare(), R), ("CLAP", clap(), R), ("CRASH", crash(), R), ("HAT", hat(16, 50), R), ("OPENHAT", hat(75, 190), R), ("TOM", tom(), R),
+S = [("KICK", kick(), R), ("CLAP", clap(), R), ("HAT", shaker(), R), ("OPENHAT", .8 * hat(38, 110), R), ("TOM", tom(), R),
      ("MOVE", marimba(880), R), ("KEY", key(), R), ("BACK", back(), R),
      ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025),
-     ("VOC_NAME", vocoder("Analogizer", (50, 57, 62, 65, 69)), 11025),              # re menor
-     ("VOC_KHZ", vocoder("fifteen kilohertz", (46, 53, 58, 62, 65), 125), 11025)]      # si bemol
+     ("VOC_NAME", vocoder("Analogizer", (50, 57, 60, 65, 69, 72)), 11025),          # re menor septima
+     ("MAJ", chord((58, 65, 70, 72, 74)), R), ("MIN", chord((57, 64, 67, 69, 72)), R),   # si bemol con novena; la menor septima
+     ("VOX", vox(), R)]
 out = ["// Generado por tools/gen_samples.py: no editar", "#pragma once", "#include <stdint.h>"]
 data, rows = [], []
 for name, a, sr in S:

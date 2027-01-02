@@ -42,7 +42,7 @@ jobs:
       - name: Compare with the quick render
         if: matrix.script == 'song'
         run: |
-          tools/render_song/run.sh 3700 render.wav say0@0
+          tools/render_song/run.sh 3900 render.wav say0@0
           echo "::notice title=compare::$(python3 sim/soc/compare.py sim/soc/out/audio.wav render.wav)"
       - uses: actions/upload-artifact@v7
         if: always()
