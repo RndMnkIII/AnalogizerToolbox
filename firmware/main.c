@@ -163,7 +163,7 @@ static void draw_edit(void) {
     row(F_LINES, 16, "Picture", PICTURE[pic_index(p)].name, own && pictures(c, vid(p)) != 1);
     row(F_MAPS, 18, "Buttons", "Map controllers", 1);
     int y = 20;
-    for (unsigned i = 1; i < NPADS; i++) if (custom(p, PADS[i].code) && y < 25) { put(15, y, G_I_OK, P_AMB); text(17, y++, PADS[i].name, P_GREY); }
+    for (unsigned i = 1; i < NPADS; i++) if (pad_ok(c, i) && custom(p, PADS[i].code) && y < 25) { put(15, y, G_I_OK, P_AMB); text(17, y++, PADS[i].name, P_GREY); }
     if (y == 20) text(15, y, "all with default map", P_LINE);
     if (c->reads < 3) { put(2, 25, G_I_WARN, P_RED); text(4, 25, "Needs a core update to read profiles", P_RED); }
     if (*note_txt) text(2, 26, note_txt, P_AMB);
@@ -278,12 +278,15 @@ static void new_profile(int i, const char *name, unsigned core) {
 static unsigned cycle(unsigned v, int d, unsigned n) { return (v + n + (unsigned)d) % n; }
 static int supported(unsigned pad) { return pad_ok(core_now(cur), pad); }
 
+// Recorrer la lista de cores no estropea nada: cada uno se ajusta desde lo que el usuario queria, y
+// al volver a un core que lo admite, reaparece.
+static uint32_t wanted;
 static void change(Profile *p, int d) {
     uint32_t *s = &p->settings;
     const Core *c = core_now(cur);
     note_txt = "";
-    if (field == F_CORE) { core_of[cur] = (uint8_t)cycle(core_of[cur], d, NCORES); note_txt = fit(p, core_now(cur)); }
-    else if (field == F_OWN) { *s ^= 32; fit(p, c); }
+    if (field == F_CORE) { core_of[cur] = (uint8_t)cycle(core_of[cur], d, NCORES); p->settings = wanted; note_txt = fit(p, core_now(cur)); return; }
+    if (field == F_OWN) { *s ^= 32; fit(p, c); }
     else if (field == F_PAD) { unsigned i = pad_index(p); do i = cycle(i, d, NPADS); while (!pad_ok(c, i)); setbits(s, 0, 5, PADS[i].code); }
     else if (field == F_VIDEO) {
         unsigned v = vid(p);
@@ -299,6 +302,7 @@ static void change(Profile *p, int d) {
         if (c->picture_some >> i & 1) note_txt = "Not in every game of this core";
         else if (PICTURE[i].lines == 2) note_txt = "31 kHz: not for 15 kHz CRTs";
     }
+    wanted = *s;
 }
 static void maps_input(uint32_t k, int dx, int dy) {
     Profile *p = &profiles[cur];
@@ -351,7 +355,7 @@ static void input(uint32_t k) {
         if (dy) { cur = (int)cycle((unsigned)cur, dy, NPROF); ask = 0; sfx(SFX_MOVE); }
         if (k & K_A) {
             if (!used[cur]) { new_profile(cur, "New profile", 0); tune_ok(); } else sfx(SFX_KEY);
-            view = EDIT; field = 0; ask = 0; note_txt = "";
+            view = EDIT; field = 0; ask = 0; wanted = p->settings; note_txt = "";
         }
         if (k & K_X && used[cur]) for (int i = 0; i < NPROF; i++) if (!used[i]) { profiles[i] = *p; used[i] = 1; core_of[i] = core_of[cur]; cur = i; tune_ok(); break; }
         if (k & K_Y && used[cur]) { if (ask) { used[cur] = 0; ask = 0; sfx(SFX_BACK); } else { ask = 1; sfx(SFX_KEY); } }
