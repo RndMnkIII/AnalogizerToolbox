@@ -576,6 +576,57 @@ xmas_date u_xmas (
 );
 synch_3 s_xmas(xmas_74, xmas_vid, clk_vid);
 
+wire reset48_n;
+synch_3 s04(reset_n, reset48_n, clk_sys48);
+`ifdef TOOLBOX2
+// Toolbox 2 (prototipo): la maquina con CPU en lugar de la interfaz en SystemVerilog.
+// Todavia no graba ni prueba mandos, asi que esas ordenes quedan quietas.
+wire aud_tick;
+wire signed [15:0] aud_l, aud_r;
+soc_top u_soc (
+    .clk48     ( clk_sys48 ),
+    .rst48     ( ~reset48_n ),
+    .clk_vid   ( clk_vid ),
+    .rst_vid   ( ~reset_vid_n ),
+    .keys      ( menu_keys ),
+    .aud_tick  ( aud_tick ),
+    .aud_l     ( aud_l ),
+    .aud_r     ( aud_r ),
+    .rgb       ( ui_rgb ),
+    .de        ( ui_de ),
+    .hs        ( ui_hs ),
+    .vs        ( ui_vs ),
+    .an_rgb    ( an_rgb ),
+    .an_hs     ( an_hs ),
+    .an_vs     ( an_vs ),
+    .an_hblank ( an_hb ),
+    .an_vblank ( an_vb ),
+    .an_cs_ext ( an_cs_ext ),
+    .an_csync  ( an_csync )
+);
+assign save_tgl = 0;
+assign save_word = 0;
+assign save_word2 = 0;
+assign save_mask = 0;
+assign pad_on = 0;
+assign snac_sel = 0;
+assign asg_sel = 0;
+assign vt_on = 0;
+assign vt_video = 0;
+assign spr_on = 0;
+assign spr_mode = 0;
+assign spr_num = 0;
+assign spr_speed = 0;
+assign spr_bg = 0;
+assign spr_pause = 0;
+assign gun_on = 0;
+assign gun_video = 0;
+assign gun_poll_tgl = 0;
+assign gun_csync = 1;
+assign req_tgl = 0;
+assign req_idx = 0;
+assign req_data = 0;
+`else
 ui_top u_ui (
     .clk_vid   ( clk_vid ),
     .rst       ( ~reset_vid_n ),
@@ -649,6 +700,7 @@ ui_top u_ui (
     .an_cs_ext ( an_cs_ext ),
     .an_csync  ( an_csync )
 );
+`endif
 
 // salida a la pantalla del Pocket / Dock: HS y VS son pulsos de un ciclo
 reg        ui_hs_q, ui_vs_q;
@@ -685,8 +737,6 @@ assign video_vs           = apf_vs;
 //     el sincronismo para la pistola sale ademas por el puerto link.
 //   * Sprites: el mismo video que ya salia (RGBS si no habia ninguno), pero lo
 //     genera sprite_test.sv en lugar del menu.
-wire reset48_n;
-synch_3 s04(reset_n, reset48_n, clk_sys48);
 
 // ordenes del menu (clk_vid -> clk_74a): se aceptan cuando llevan quietas 8 ciclos
 wire [20:0] ctl_vid = {spr_on, gun_on, gun_video, pad_on, vt_on, snac_sel, asg_sel, vt_video};
@@ -1010,7 +1060,24 @@ end
 
 assign audio_mclk = audgen_mclk;
 assign audio_lrck = audgen_lrck;
+`ifdef TOOLBOX2
+// La muestra se guarda en clk_sys48 justo despues de cada flanco de LRCK y se carga en el registro
+// de desplazamiento un ciclo de SCLK mas tarde (325 ns): para entonces lleva tiempo quieta.
+// I2S: el bit mas alto sale un SCLK despues del cambio de LRCK; LRCK a 0 es el canal izquierdo.
+reg  [2:0]  lr48 = 3'd0;
+reg  [15:0] i2s_hold = 16'd0, i2s_r = 16'd0;
+always @(posedge clk_sys48) begin
+    lr48 <= {lr48[1:0], audgen_lrck};
+    if (lr48[2] && !lr48[1]) begin i2s_hold <= aud_l; i2s_r <= aud_r; end
+    if (!lr48[2] && lr48[1]) i2s_hold <= i2s_r;
+end
+assign aud_tick = lr48[2] && !lr48[1];
+reg  [15:0] i2s_sh = 16'd0;
+always @(negedge audgen_sclk) i2s_sh <= (audgen_lrck_cnt == 5'd0) ? i2s_hold : {i2s_sh[14:0], 1'b0};
+assign audio_dac = i2s_sh[15];
+`else
 assign audio_dac  = 1'b0;
+`endif
 
 endmodule
 `default_nettype wire
