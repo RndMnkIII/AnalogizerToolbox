@@ -76,33 +76,60 @@ def shaker():
     return band(noise(len(x)), 4800, 7600) * np.minimum(x / .012, 1) * env(x, 16)
 
 
+def filtered(a, sr, cut, q=.8):
+    """Paso bajo resonante de 12 dB cuyo corte cambia con el tiempo (cut en Hz, uno por muestra)."""
+    lo = bd = 0.
+    out = np.zeros(len(a))
+    for i, v in enumerate(a):
+        for _ in range(2):
+            f = 2 * np.sin(np.pi * cut[i] / (2 * sr))
+            lo += f * bd
+            bd += f * (v - lo - q * bd)
+        out[i] = lo
+    return out
+
+
+def bass(lo, hi, decay):
+    """Bajo de dientes de sierra, gordo y saturado despues del filtro. Nota base: re 2 (38)."""
+    sr, n = 48000, int(48000 * .33)
+    x = np.arange(n) / sr
+    a = saws(x, hz(38), 5, .007) + .5 * np.sign(np.sin(2 * np.pi * hz(38) * x))
+    a = filtered(a, sr, lo + hi * np.exp(-x / decay), .45)
+    a = np.tanh(2.6 * a / np.abs(a).max()) * np.minimum(x / .002, 1) * np.minimum((x[-1] - x) / .08, 1)
+    return resample_poly(a, 1, 3)
+
+
 def chord(notes):
-    """Acorde de dientes de sierra con el filtro cerrandose: el golpe del house melodico."""
-    sr, n = 48000, int(48000 * .55)
+    """Acorde de house filtrado: resonancia, saturacion y un poco de sala."""
+    sr, n = 48000, int(48000 * .5)
     x = np.arange(n) / sr
-    a = sum(saws(x, hz(m)) for m in notes)
-    out, zi, sos = np.zeros(n), np.zeros((2, 2)), None
-    for i in range(0, n, 240):
-        cut = 800 + 5600 * np.exp(-x[i] / .13)
-        sos = butter(4, cut, "low", fs=sr, output="sos")
-        out[i:i + 240], zi = sosfilt(sos, a[i:i + 240], zi=zi)
-    out *= np.minimum(x / .004, 1) * np.exp(-x / .3)
-    return room(resample_poly(out, 1, 3), R, .4, 420)
+    a = sum(saws(x, hz(m), 5, .008) for m in notes)
+    a = filtered(a, sr, 650 + 4600 * np.exp(-x / .11), .5)
+    a = np.tanh(1.8 * a / np.abs(a).max()) * np.minimum(x / .003, 1) * np.exp(-x / .28)
+    return room(resample_poly(a, 1, 3), R, .3, 250)
 
 
-def vox():
-    """Una voz que no dice nada: 'ah' que se cierra en 'oh'. Nota base: si 4 (71)."""
-    sr, n = 48000, int(48000 * .42)
+def talkbox():
+    """Sintetizador que habla: sierra y pulso a traves de una boca que hace 'uau'. Nota base: fa 4 (65)."""
+    sr, n = 48000, int(48000 * .44)
     x = np.arange(n) / sr
-    f = hz(71) * (1 + .004 * np.sin(2 * np.pi * 5.2 * x) * np.minimum(x / .2, 1) - .03 * np.exp(-x / .018))
-    src = sum(2 * ((np.cumsum(f) / sr * d + p) % 1) - 1 for d, p in ((.996, .1), (1, .5), (1.004, .8))) + .12 * noise(n)
+    f = hz(65) * (1 - .06 * np.exp(-x / .022))
+    ph = np.cumsum(f) / sr
+    src = 2 * (ph % 1) - 1 + .6 * (2 * ((ph * 1.006) % 1) - 1) + .5 * np.sign(np.sin(np.pi * 2 * ph) + .3)
     out = 0
-    for (f0, f1), q, g in (((820, 520), 130, 1), ((1250, 900), 150, .7), ((2750, 2600), 220, .3), ((3600, 3500), 300, .18)):
-        one = [sosfilt(butter(1, [c - q / 2, c + q / 2], "band", fs=sr, output="sos"), src) for c in (f0, f1)]
-        mix = np.minimum(x / .25, 1)
-        out = out + g * (one[0] * (1 - mix) + one[1] * mix)
-    out *= np.minimum(x / .018, 1) * np.exp(-np.maximum(x - .12, 0) / .11)
-    return room(resample_poly(out, 1, 3), R, .4, 380)
+    m = np.interp(x, [0, .07, .2, .44], [0, 1, .8, .1])                       # u -> a -> o
+    for (f0, f1), g, q in (((340, 780), 1, .22), ((800, 1350), .8, .16), ((2300, 2650), .45, .12), ((3300, 3500), .25, .1)):
+        c = f0 + (f1 - f0) * m
+        lo = bd = 0.
+        y = np.zeros(n)
+        for i in range(n):
+            k = 2 * np.sin(np.pi * c[i] / sr)
+            lo += k * bd
+            bd += k * (src[i] - lo - q * bd)
+            y[i] = bd * q
+        out = out + g * y
+    out = np.tanh(2.2 * out / np.abs(out).max()) * np.minimum(x / .006, 1) * np.minimum((x[-1] - x) / .2, 1)
+    return room(resample_poly(out, 1, 3), R, .25, 250)
 
 
 def hat(decay, ms):
@@ -159,8 +186,8 @@ def vocoder(text, notes, speed=115, pitch=45):
     a = a[on[0]:on[-1]]
     a = np.concatenate([a, np.zeros(int(sr * .05))])
     x = np.arange(len(a)) / sr
-    car = sum(2 * ((hz(n) * c * x + rng.uniform()) % 1) - 1 for n in notes for c in (0.991, 0.996, 1, 1.004, 1.009)) / len(notes)
-    car = car + 0.5 * noise(len(a))
+    car = sum(2 * ((hz(n) * c * x + rng.uniform()) % 1) - 1 for n in notes for c in (0.996, 1, 1.004)) / len(notes)
+    car = car + 0.3 * noise(len(a))
     edge = np.geomspace(140, 7200, 21)
     low = butter(2, 38, "low", fs=sr, output="sos")
     out = 0
@@ -169,15 +196,15 @@ def vocoder(text, notes, speed=115, pitch=45):
         out = out + sosfilt(bp, car) * np.maximum(sosfilt(low, np.abs(sosfilt(bp, a))), 0) * (hi / 900) ** 0.35
     out = resample_poly(out, 11025, sr)
     out = band(out, 120, None, 11025)
-    return room(np.tanh(1.8 * out / np.abs(out).max()), 11025, .35, 500)
+    return room(np.tanh(2.8 * out / np.abs(out).max()), 11025, .25, 350)
 
 
 S = [("KICK", kick(), R), ("CLAP", clap(), R), ("HAT", shaker(), R), ("OPENHAT", .8 * hat(38, 110), R), ("TOM", tom(), R),
      ("MOVE", marimba(880), R), ("KEY", key(), R), ("BACK", back(), R),
      ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025),
-     ("VOC_NAME", vocoder("Analogizer", (50, 57, 60, 65, 69, 72)), 11025),          # re menor septima
+     ("VOC_NAME", vocoder("Analogizer", (38, 50, 57, 62, 65, 69)), 11025),          # re menor
      ("MAJ", chord((58, 65, 70, 72, 74)), R), ("MIN", chord((57, 64, 67, 69, 72)), R),   # si bemol con novena; la menor septima
-     ("VOX", vox(), R)]
+     ("TALK", talkbox(), R), ("DARK", bass(150, 500, .07), R), ("GROWL", bass(260, 3600, .09), R)]
 out = ["// Generado por tools/gen_samples.py: no editar", "#pragma once", "#include <stdint.h>"]
 data, rows = [], []
 for name, a, sr in S:

@@ -1,5 +1,5 @@
-// Musica y efectos de Toolbox 2. YM2151: subgrave, colchon, punteo con eco, tema, campanas y aire.
-// PCM: acordes, voces, percusion, efectos del menu y la voz de Jr. La cancion es original.
+// Musica y efectos de Toolbox 2. YM2151: subgrave, colchon, cuerdas a corcheas, tema, campanas y aire.
+// PCM: bajo, acordes, voces, percusion, efectos del menu y la voz de Jr. La cancion es original.
 #ifdef HOST
 #include "host.h"                                // tools/render_song: el mismo codigo, para oirlo en segundos
 #else
@@ -24,15 +24,15 @@ enum { BASS, STRINGS, ARP, HERO, BELL, WIND };
 static const Patch PATCH[] = {
     [BASS]    = { 0x00 | 4, 0xC, 0x00, { {0x01,0x01,0x01,0x02}, {0x24,0x2C,0x00,0x16}, {0x14,0x14,0x14,0x14}, {0x08,0x08,0x04,0x06}, {0x00,0x00,0x00,0x00}, {0x29,0x29,0x29,0x29} } },
     [STRINGS] = { 0x10 | 4, 0xC, 0x10, { {0x31,0x71,0x01,0x71}, {0x26,0x2C,0x00,0x01}, {0x0A,0x09,0x0B,0x0A}, {0x01,0x01,0x01,0x01}, {0x00,0x00,0x00,0x00}, {0x14,0x14,0x14,0x14} } },
-    [ARP]     = { 0x00 | 4, 0xC, 0x00, { {0x01,0x02,0x01,0x71}, {0x2A,0x30,0x00,0x04}, {0x1A,0x1A,0x1A,0x1A}, {0x0E,0x0F,0x0B,0x0B}, {0x07,0x07,0x06,0x06}, {0x47,0x47,0x36,0x36} } },
-    [HERO]    = { 0x08 | 4, 0xC, 0x20, { {0x01,0x01,0x01,0x71}, {0x2A,0x2E,0x00,0x04}, {0x0E,0x0E,0x0F,0x0E}, {0x04,0x04,0x02,0x02}, {0x00,0x00,0x00,0x00}, {0x16,0x16,0x16,0x16} } },
+    [ARP]     = { 0x28 | 4, 0xC, 0x00, { {0x01,0x31,0x01,0x71}, {0x1D,0x22,0x00,0x02}, {0x13,0x12,0x14,0x13}, {0x09,0x09,0x09,0x09}, {0x04,0x04,0x04,0x04}, {0x49,0x49,0x49,0x49} } },
+    [HERO]    = { 0x30 | 4, 0xC, 0x20, { {0x01,0x31,0x01,0x71}, {0x1C,0x20,0x00,0x02}, {0x10,0x0F,0x11,0x10}, {0x05,0x05,0x02,0x02}, {0x00,0x00,0x00,0x00}, {0x16,0x16,0x16,0x16} } },
     [BELL]    = { 0x00 | 4, 0xC, 0x00, { {0x07,0x0E,0x02,0x01}, {0x26,0x2E,0x00,0x06}, {0x1F,0x1F,0x1F,0x1F}, {0x0B,0x0E,0x09,0x08}, {0x04,0x06,0x04,0x04}, {0x36,0x46,0x36,0x36} } },
     // solo C2, que en el canal 7 puede ser el generador de ruido: viento de las subidas
     [WIND]    = { 0x00 | 7, 0x8, 0x00, { {0x01,0x01,0x01,0x01}, {0x7F,0x7F,0x7F,0x00}, {0x1F,0x1F,0x1F,0x1F}, {0x00,0x00,0x00,0x00}, {0x00,0x00,0x00,0x00}, {0x08,0x08,0x08,0x08} } },
 };
 // canales: 0 bajo, 1-3 cuerdas, 4 arpegio y 5 su eco, 6 tema, 7 campanas de los menus y viento
 static const struct { uint8_t patch, pan, vol; } CH[8] = {       // pan: 1 izquierda, 2 derecha, 3 centro; vol: atenuacion, 0,75 dB
-    { BASS, 3, 1 }, { STRINGS, 1, 13 }, { STRINGS, 3, 15 }, { STRINGS, 2, 13 }, { ARP, 1, 8 }, { ARP, 2, 15 }, { HERO, 3, 9 }, { BELL, 3, 10 } };
+    { BASS, 3, 3 }, { STRINGS, 1, 13 }, { STRINGS, 3, 15 }, { STRINGS, 2, 13 }, { ARP, 1, 12 }, { ARP, 2, 17 }, { HERO, 3, 9 }, { BELL, 3, 10 } };
 static uint8_t patch_of[8], duck;
 uint8_t meter[12];
 
@@ -71,23 +71,23 @@ static void hit(unsigned v, unsigned s, unsigned step, unsigned l, unsigned r) {
 }
 
 // ------------------------------------------------------------------ cancion
-// Electronica melodica en re menor, 120 pulsos por minuto: 16 pasos por compas, de 8 y 7 cuadros alternos,
-// que ademas le dan un balanceo ligero.
-//   0-3 entrada   4-11 se va abriendo   12-19 estribillo con voces   20-23 calma   24-31 estribillo con tema; vuelve a 4
+// Electro de pelicula en re menor, 120 pulsos por minuto: 16 pasos por compas, de 8 y 7 cuadros alternos.
+//   0-3 entrada   4-11 el bajo despierta   12-19 estribillo robot   20-23 cuerdas solas   24-31 todo junto; vuelve a 4
 #define BARS 32
 enum { LOOP = 4, DROP = 12, CALM = 20, FINAL = 24 };
 typedef struct { uint8_t root, n[3], sample; int8_t semi; } Chord;
-static const Chord PROG[4] = { { 34, {57,62,65}, S_MAJ, 0 }, { 36, {55,62,64}, S_MAJ, 2 }, { 38, {57,60,65}, S_MIN, 5 }, { 33, {55,60,64}, S_MIN, 0 } };
-static const uint16_t STAB[2] = { 0x0449, 0x2448 };                             // un bit por paso: 0 3 6 10 / 3 6 10 13
-static const uint16_t BASS_HIT[2] = { 0x4441, 0x2441 };                         // 0 6 10 14 / 0 6 10 13
-static const uint8_t PLUCK[16] = { 0,0,1,0, 0,3,0,0, 2,0,0,4, 0,0,3,0 };        // 0 nada; 1-3 el acorde; 4 la primera, octava arriba
-static const uint8_t HOOK[4][16] = {                                            // lo que cantan las voces
-    { 74,0,0,72, 0,0,69,0, 0,0,72,0, 0,0,0,0 }, { 67,0,0,0, 0,0,69,0, 0,0,72,0, 0,0,0,0 },
-    { 74,0,0,77, 0,0,76,0, 0,0,72,0, 0,0,0,0 }, { 69,0,0,0, 0,0,0,0, 72,0,0,76, 0,0,0,0 } };
-static const uint8_t HERO_MEL[] = { 62,24,65,8,  64,24,60,8,  65,16,69,16,  67,20,64,12,  62,24,69,8,  67,24,64,8,  65,12,64,4,60,16,  57,32 };
-static const uint8_t PUMP[16] = { 13,13,12,11,10,9,8,7,6,5,4,3,2,2,1,1 };      // lo que se aparta todo tras cada bombo
+static const Chord PROG[4] = { { 38, {57,62,65}, S_MIN, 5 }, { 34, {58,62,65}, S_MAJ, 0 }, { 31, {58,62,67}, S_MIN, -2 }, { 33, {57,60,64}, S_MIN, 0 } };
+static const uint16_t STAB[2] = { 0x4949, 0x2449 };                             // acordes troceados: 0 3 6 8 11 14 / 0 3 6 10 13
+static const int8_t RIFF[16] = { 0,-1,0,0, -1,0,12,-1, 0,-1,0,0, -1,7,12,-1 }; // el bajo, en semitonos; -1 = silencio
+static const uint8_t CELLO[8] = { 0,0,1,0, 2,0,1,0 };                           // cuerdas a corcheas
+static const uint8_t HOOK[4][16] = {                                            // lo que canta el robot
+    { 62,0,0,65, 0,0,69,0, 67,0,0,65, 0,0,67,0 }, { 65,0,0,0, 0,0,62,0, 0,0,65,0, 0,0,67,0 },
+    { 70,0,0,69, 0,0,67,0, 0,0,65,0, 0,0,67,0 }, { 64,0,0,0, 0,0,69,0, 0,0,0,72, 0,0,69,0 } };
+static const uint8_t HERO_MEL[] = { 62,8,65,8,  65,12,62,4,  67,8,70,8,  69,16,  74,12,72,4,  70,8,65,8,  67,12,70,4,  69,8,73,8 };
+static const uint8_t PUMP[16] = { 20,19,18,16,14,12,10,8,7,6,5,4,3,2,1,1 };    // lo que se aparta todo tras cada bombo
+static const uint8_t SWELL[4] = { 9, 13, 15, 16 };                              // lo mismo para las muestras, en dieciseisavos
 
-static uint8_t playing, tick, step, bar, mel_len, pump = 255, echo[3], wind;
+static uint8_t playing, tick, step, bar, mel_len, pump = 255, wind;
 static const uint8_t *mel;
 
 // un trozo de una muestra, con otra altura: semitonos respecto a la original
@@ -103,28 +103,33 @@ static void chop(unsigned v, unsigned s, unsigned from, unsigned len, int semi, 
 static void row(void) {
     const Chord *c = &PROG[bar & 3];
     int full = (bar >= DROP && bar < CALM) || bar >= FINAL, gap = bar == DROP - 1 || bar == FINAL - 1;
-    int beat = (step & 3) == 0;
+    int calm = bar >= CALM && bar < FINAL, beat = (step & 3) == 0, stop = gap && step >= 8;
+    unsigned swell = bar >= 4 && !calm ? SWELL[step & 3] : 16u;
 
-    // colchon: una nota larga por compas
-    if (step == 0) for (unsigned i = 0; i < 3; i++) { bright(1 + i, full ? -4 : 2); on(1 + i, c->n[i] + (bar >= FINAL ? 12u : 0u), i * 2); }
+    // cuerdas: el acorde tenido, y encima un ostinato a corcheas que no para
+    if (step == 0) for (unsigned i = 0; i < 3; i++) { bright(1 + i, calm ? -8 : full ? -2 : 4); on(1 + i, c->n[i] + (calm || bar >= FINAL ? 12u : 0u), i * 2); }
+    if (step == 0 && calm) for (unsigned i = 1; i < 6; i++) volume(i, CH[i].vol - 7u);           // solas, suben
+    if (beat) { int open = full || calm ? -4 : 16 - bar; bright(4, open); bright(5, open + 6); }
+    if (!(step & 1) && !stop) {
+        unsigned n = c->n[CELLO[step >> 1]];
+        on(4, n, 0); on(5, n + 12u, 3);
+    } else { off(4); off(5); }
 
-    // acordes: la muestra ya lleva su filtro y su sala. Entran bajos y crecen hasta el estribillo
-    if (STAB[bar & 1] >> step & 1 && !(gap && step >= 8) && (bar < CALM || bar >= FINAL)) {
-        unsigned l = full ? 130u : 36u + bar * 6u;
-        if (duck) l /= 2u;
+    // bajo: la muestra da el cuerpo y el YM2151 el subgrave. Oscuro al principio, abierto en los estribillos
+    if (bar >= 2 && !calm && !stop) {
+        if (RIFF[step] >= 0) {
+            unsigned l = (full ? 120u : 50u + bar * 7u) * swell / 16u;
+            if (duck) l /= 2u;
+            chop(5, full || (bar >= 8 && step >= 12) ? S_GROWL : S_DARK, 0, 65535, c->root + RIFF[step] - 38, l, l);
+        }
+        if (step == 0 && bar >= 4) on(0, c->root, 0);
+    } else off(0);
+
+    // acordes de house filtrado
+    if (full && STAB[bar & 1] >> step & 1) {
+        unsigned l = (duck ? 50u : 100u) * swell / 16u;
         chop(2, c->sample, 0, 65535, c->semi, step & 2 ? l : l * 3 / 4, step & 2 ? l * 3 / 4 : l);
     }
-
-    // punteo con eco a tres pasos, al otro lado. Se va abriendo
-    if (beat) { int open = full ? -2 : bar >= CALM ? 6 : 14 - bar; bright(4, open); bright(5, open + 8); }
-    unsigned p = PLUCK[step], e = echo[step % 3];
-    echo[step % 3] = (uint8_t)(!p || bar < 2 ? 0u : p == 4 ? c->n[0] + 24u : c->n[p - 1] + 12u);
-    if (echo[step % 3]) on(4, echo[step % 3], 0);
-    if (e) on(5, e, 3);
-
-    // subgrave
-    if (bar >= 4 && (bar < CALM || bar >= FINAL) && !(gap && step >= 8)) { if (BASS_HIT[bar & 1] >> step & 1) on(0, c->root, 0); }
-    else off(0);
 
     // tema, solo en el ultimo estribillo
     if (bar == FINAL && step == 0) { mel = HERO_MEL; mel_len = 0; }
@@ -132,11 +137,11 @@ static void row(void) {
     else off(6);
 
     // percusion: acompana, no manda
-    if (bar >= 4 && (bar < CALM || bar >= FINAL) && beat && !(gap && step >= 8)) { hit(4, S_KICK, 0, 100, 100); meter[8] = 12; pump = 0; }
-    if ((bar >= 8 && bar < CALM && !gap) || bar >= FINAL) {
-        if (step == 4 || step == 12) { hit(5, S_CLAP, 0, 40, 40); meter[9] = 9; }
-        if ((step & 3) == 2) { hit(6, S_OPENHAT, 0, 21, 21); meter[10] = 7; }
-        else if (step & 1) { hit(6, S_HAT, 0, step & 2 ? 12 : 19, step & 2 ? 19 : 12); meter[10] = 4; }
+    if (bar >= 4 && !calm && beat && !stop) { hit(4, S_KICK, 0, 100, 100); meter[8] = 12; pump = 0; }
+    if (bar >= 8 && !calm && !gap) {
+        if (step == 4 || step == 12) { hit(6, S_CLAP, 0, 40, 40); meter[9] = 9; }
+        else if ((step & 3) == 2) { hit(6, S_OPENHAT, 0, 20, 20); meter[10] = 7; }
+        else if (full && step & 1) { hit(6, S_HAT, 0, step & 2 ? 11 : 17, step & 2 ? 17 : 11); meter[10] = 4; }
     }
 
     // aire: el ruido del YM2151, subiendo despacio hacia cada estribillo
@@ -144,17 +149,17 @@ static void row(void) {
     if (bar == to - 2u && step == 0 && !wind) { patch(7, WIND, 3); wind = 1; opm(0x08, 0x78 | 7); }
     if (wind) {
         unsigned n = (bar & 1) * 16u + step;
-        if (bar < to && bar + 2u >= to) { opm(0x0F, 0x80 | (31u - n * 26u / 32u)); volume(7, 66u - n * 30u / 32u); meter[7] = (uint8_t)(n / 3); }
+        if (bar < to && bar + 2u >= to) { opm(0x0F, 0x80 | (31u - n * 26u / 32u)); volume(7, 62u - n * 30u / 32u); meter[7] = (uint8_t)(n / 3); }
         else { opm(0x0F, 0); off(7); patch(7, CH[7].patch, CH[7].pan); wind = 0; }
     }
 
-    // voces: el nombre abre cada seccion; en los estribillos, la melodia la cantan trozos de voz
-    if (step == 0 && (bar == DROP || bar == CALM || bar == FINAL)) chop(7, S_VOC_NAME, 0, 65535, 0, 145, 145);
-    else if (full && bar != DROP && bar != FINAL && HOOK[bar & 3][step]) {
-        unsigned l = bar >= FINAL ? 72 : 105;
-        chop(7, S_VOX, 0, 65535, HOOK[bar & 3][step] - 71, step & 4 ? l : l * 3 / 4, step & 4 ? l * 3 / 4 : l);
+    // el robot: dice el nombre, lo tartamudea antes de cada estribillo y canta la melodia
+    if (stop && !duck) { if (step != 15) chop(7, S_VOC_NAME, 0, step < 12 ? 2600 : 1300, step < 12 ? 0 : (int)step - 12, 130, 130); }
+    else if (step == 0 && (bar == DROP || bar == DROP + 4 || bar == CALM || bar == FINAL)) chop(7, S_VOC_NAME, 0, 65535, 0, 160, 160);
+    else if (full && (bar & 3) && HOOK[bar & 3][step]) {
+        unsigned l = (bar >= FINAL ? 90u : 120u) * swell / 16u;
+        chop(7, S_TALK, 0, 65535, HOOK[bar & 3][step] - 65, step & 4 ? l : l * 7 / 8, step & 4 ? l * 7 / 8 : l);
     }
-    if (gap && step == 8 && !duck) chop(7, S_VOC_NAME, 0, 5200, 0, 90, 90);         // "Ana..." justo antes
 
     if (++step == 16) { step = 0; if (++bar == BARS) bar = LOOP; }
 }
@@ -162,7 +167,6 @@ void song_play(int p) {
     for (unsigned c = 0; c < 7; c++) off(c);
     if (wind) { opm(0x0F, 0); off(7); patch(7, CH[7].patch, CH[7].pan); wind = 0; }
     playing = (uint8_t)p; tick = step = bar = mel_len = 0; pump = 255;
-    echo[0] = echo[1] = echo[2] = 0;
 }
 int song_on(void) { return playing; }
 
