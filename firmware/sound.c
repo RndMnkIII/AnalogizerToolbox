@@ -13,7 +13,7 @@ static void opm(unsigned r, unsigned v) {
 typedef struct { uint8_t fbcon; uint8_t op[6][4]; } Patch;
 static const Patch PIANO = { 0x3C, {            // CON 4: dos parejas, realimentacion 7
     { 0x02, 0x01, 0x01, 0x01 },                 // 40 DT1/MUL
-    { 0x22, 0x2A, 0x08, 0x08 },                 // 60 TL
+    { 0x24, 0x2A, 0x13, 0x13 },                 // 60 TL: las portadoras, a -14 dB para tocar acordes
     { 0x1F, 0x1F, 0x1F, 0x1F },                 // 80 KS/AR
     { 0x0A, 0x0A, 0x07, 0x07 },                 // A0 D1R
     { 0x04, 0x04, 0x03, 0x03 },                 // C0 D2R

@@ -34,7 +34,7 @@ jobs:
           f=src/fpga/output_files/ap_core.fit.summary
           [ -f "$f" ] && echo "::notice title=Fit::$(grep -E 'Logic util|registers|block memory|RAM Blocks|DSP' "$f" | tr '\n' ';')"
           r=src/fpga/output_files/ap_core.fit.rpt
-          [ -f "$r" ] && echo "::notice title=Blocks::$(awk -F';' '/Fitter Resource Utilization by Entity/{t=1} t && /u_soc|u_cpu|u_fm|u_pcm|u_ram|u_text|u_timing/{gsub(/ +/," "); print $2"="$3" M10K="$0}' "$r" | cut -c1-210 | head -14 | tr '\n' '|')"
+          [ -f "$r" ] && echo "::notice title=Blocks::$(awk -F';' '/^; Fitter Resource Utilization by Entity/{t=1} /^; Delay Chain/{t=0} t && $2 ~ /\|(soc_top|VexRiscv|jt51|pcm8|soc_ram|text_layer):/{gsub(/ +/," "); print $2" ALM"$3}' "$r" | head -8 | tr '\n' '|')"
           s=src/fpga/output_files/ap_core.sta.summary
           [ -f "$s" ] && echo "::notice title=Timing::$(grep -E '^Slack' "$s" | sort -t: -k2 -g | head -3 | tr '\n' ';')"
           grep -hE '^Error' src/fpga/output_files/*.rpt | head -5 | sed 's/^/::error::/' || true

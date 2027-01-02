@@ -1,5 +1,7 @@
 // Toolbox 2, prototipo: perfiles por core, teclado en pantalla y prueba de sonido.
 #include "glyphs.h"
+#include <stdint.h>
+#include "cores.h"
 #include "hw.h"
 #include "sound.h"
 
@@ -14,7 +16,8 @@ typedef struct {
     char     name[NAME_LEN];                     // 0A0
     uint8_t  r1[8];
     uint8_t  sticks[32];                         // 0C0
-    uint8_t  r2[32];
+    uint8_t  r2[28];
+    uint8_t  version[4];                         // 0FC
 } Profile;
 _Static_assert(sizeof(Profile) == 256, "el perfil mide 256 bytes");
 #define NPROF 8
@@ -22,21 +25,17 @@ _Static_assert(sizeof(Profile) == 256, "el perfil mide 256 bytes");
 Profile profiles[NPROF];                         // lo que se graba
 static uint8_t core_of[NPROF], used[NPROF];      // lo que no
 
-enum { M_DB15 = 1, M_NES = 2, M_SNES = 4, M_PCE = 8, M_PSX = 16, M_N64 = 32, M_ALL = 63 };
-typedef struct { const char *name, *file; uint8_t pads; } Core;      // pads: docs/data/cores.json de la web
-static const Core CORES[] = {
-    { "World Rally", "worldrally", M_ALL }, { "World Rally 2", "worldrally2", M_ALL }, { "Mortal Kombat II", "mk2", M_ALL },
-    { "Neo Geo", "neogeo", M_ALL & ~M_N64 }, { "Sega X Board", "segaxboard", M_ALL }, { "Sega System 32", "system32", M_PSX | M_N64 },
-    { "Toaplan 68K", "toaplan68k", M_ALL & ~M_PCE }, { "Ikari Warriors", "ikariwarriors", M_ALL & ~M_PCE },
-    { "Alpha Mission", "alphamission", M_ALL }, { "Xain'd Sleena", "xaindsleena", M_ALL }, { "Mirax", "mirax", M_ALL },
-    { "SpaceFish", "spacefish", M_DB15 | M_NES | M_SNES | M_PSX } };
+enum { M_DB15 = 1, M_NES = 2, M_SNES = 4, M_PCE = 8, M_PSX = 16, M_N64 = 32 };
 #define NCORES (sizeof CORES / sizeof *CORES)
 typedef struct { uint8_t code, kind, axes; const char *name; } Pad;   // axes: cuantos ejes tiene
 static const Pad PADS[] = { {0x00,0,0,"None"},{0x01,M_DB15,0,"DB15"},{0x02,M_NES,0,"NES"},{0x03,M_SNES,0,"SNES"},
     {0x04,M_PCE,0,"PC Engine 2"},{0x05,M_PCE,0,"PC Engine 6"},{0x11,M_PSX,4,"PSX digital"},{0x13,M_PSX,4,"PSX analog"},{0x15,M_N64,2,"Nintendo 64"} };
 #define NPADS (sizeof PADS / sizeof *PADS)
 static const char *const VIDEO[] = { "RGBS","RGsB","YPbPr","Y/C NTSC","Y/C PAL","SVGA 0%","SVGA 25%","SVGA 50%","SVGA 75%","SVGA HQ2x" };
-static const char *const LINES[] = { "Native", "480i", "480p" };
+// lineas (bits 21:20) y giro (23:22) se eligen juntos: el giro necesita 480 lineas
+static const struct { const char *name; uint8_t lines, turn; } PICTURE[] = { { "Native", 0, 0 }, { "480i", 1, 0 }, { "480p", 2, 0 },
+    { "480i, turned right", 1, 1 }, { "480i, turned left", 1, 2 }, { "480p, turned right", 2, 1 }, { "480p, turned left", 2, 2 } };
+#define NPIC (sizeof PICTURE / sizeof *PICTURE)
 static const char *const BTN[] = { "A","B","X","Y","L1","R1","L2","R2" };
 static const uint8_t ICON[] = { G_BTN_A, G_BTN_B, G_BTN_X, G_BTN_Y, G_SH_L1, G_SH_R1, G_SH_L2, G_SH_R2 };
 static const char *const AXIS[] = { "Left stick, X", "Left stick, Y", "Right stick, X", "Right stick, Y" };
@@ -46,6 +45,26 @@ static void setbits(uint32_t *w, int at, int n, unsigned v) { *w = (*w & ~(((1u 
 static unsigned pad_index(const Profile *p) {
     for (unsigned i = 0; i < NPADS; i++) if (PADS[i].code == bits(p->settings, 0, 5)) return i;
     return 0;
+}
+
+// ---- lo que tiene sentido en el core de este perfil (cores.h). Todo lo que se elige pasa por aqui.
+static const Core *core_now(int i) { return &CORES[core_of[i]]; }
+static unsigned vid(const Profile *p) { return bits(p->settings, 10, 4); }
+static int pad_ok(const Core *c, unsigned i) { return !PADS[i].kind || (PADS[i].kind & c->pads); }
+static int video_ok(const Core *c, unsigned v) { return v < 10 && (c->video >> v & 1); }
+static unsigned pictures(const Core *c, unsigned v) { return v < 3 ? c->picture[v] : 1; }     // mascara; siempre la nativa
+static unsigned pic_index(const Profile *p) {
+    for (unsigned i = 1; i < NPIC; i++) if (PICTURE[i].lines == bits(p->settings, 20, 2) && PICTURE[i].turn == bits(p->settings, 22, 2)) return i;
+    return 0;
+}
+static void set_pic(Profile *p, unsigned i) { setbits(&p->settings, 20, 2, PICTURE[i].lines); setbits(&p->settings, 22, 2, PICTURE[i].turn); }
+// Al cambiar de core o de salida: lo que ya no vale pasa a la opcion mas cercana. Devuelve que se ha cambiado.
+static const char *fit(Profile *p, const Core *c) {
+    const char *what = "";
+    if (!(pictures(c, vid(p)) >> pic_index(p) & 1)) { set_pic(p, 0); what = "Picture set to Native"; }
+    if (!video_ok(c, vid(p))) { setbits(&p->settings, 10, 4, 0); set_pic(p, 0); what = "Video set to RGBS for this core"; }
+    if (!pad_ok(c, pad_index(p))) { setbits(&p->settings, 0, 5, 0); what = "SNAC set to None for this core"; }
+    return what;
 }
 
 // Siempre uno a uno: un boton que se salta conserva el suyo y, si otro se lo ha quedado, recibe
@@ -125,10 +144,15 @@ static void row(int f, int y, const char *label, const char *val, int on) {
     text(15, y, val, sel ? P_SEL : on ? P_TXT : P_LINE);
 }
 static int custom(const Profile *p, unsigned t) { return p->map[t] || p->sticks[t]; }
+static int selectable(int f) {                   // el cursor no para donde no hay nada que elegir
+    const Profile *p = &profiles[cur];
+    if (f < F_PAD || f > F_LINES) return 1;
+    return (p->settings & 32) && (f != F_LINES || pictures(core_now(cur), vid(p)) != 1);
+}
 static void draw_edit(void) {
     Profile *p = &profiles[cur];
-    const Core *c = &CORES[core_of[cur]];
-    int own = (p->settings & 32) != 0, tv = bits(p->settings, 10, 4) <= 2;
+    const Core *c = core_now(cur);
+    int own = (p->settings & 32) != 0;
     text(1, 7, "EDIT PROFILE", P_CYAN);
     int x = text(15, 7, "core_", P_LINE); x = text(x, 7, c->file, P_LINE); text(x, 7, ".bin", P_LINE);
     row(F_NAME, 9, "Name", p->name, 1);
@@ -136,11 +160,12 @@ static void draw_edit(void) {
     row(F_OWN, 13, "Settings", own ? "For this core" : "Common to all cores", 1);
     row(F_PAD, 14, "SNAC", PADS[pad_index(p)].name, own);
     row(F_VIDEO, 15, "Video", VIDEO[bits(p->settings, 10, 4)], own);
-    row(F_LINES, 16, "Picture", tv ? LINES[bits(p->settings, 20, 2)] : "Native", own && tv);
+    row(F_LINES, 16, "Picture", PICTURE[pic_index(p)].name, own && pictures(c, vid(p)) != 1);
     row(F_MAPS, 18, "Buttons", "Map controllers", 1);
     int y = 20;
     for (unsigned i = 1; i < NPADS; i++) if (custom(p, PADS[i].code) && y < 25) { put(15, y, G_I_OK, P_AMB); text(17, y++, PADS[i].name, P_GREY); }
     if (y == 20) text(15, y, "all with default map", P_LINE);
+    if (c->reads < 3) { put(2, 25, G_I_WARN, P_RED); text(4, 25, "Needs a core update to read profiles", P_RED); }
     if (*note_txt) text(2, 26, note_txt, P_AMB);
     x = field == F_NAME ? hint(1, G_BTN_A, "Rename") : field == F_MAPS ? hint(1, G_BTN_A, "Open") : hint(1, G_D_L, "Change");
     hint(x, G_BTN_B, "Back");
@@ -148,7 +173,8 @@ static void draw_edit(void) {
 
 // ---- mapas de un mando: elegir mando, asistente de botones, ejes y volver al mapa por defecto
 enum { MF_PAD, MF_MAP, MF_AXIS, MF_RESET = MF_AXIS + 4, NMF };
-static int mf_shown(int f) { return f < MF_AXIS || f == MF_RESET || f - MF_AXIS < PADS[mpad].axes; }
+static int axes_of(unsigned pad) { return core_now(cur)->sticks ? PADS[pad].axes : 0; }
+static int mf_shown(int f) { return f < MF_AXIS || f == MF_RESET || f - MF_AXIS < axes_of((unsigned)mpad); }
 static void icon(int x, int y, unsigned b, unsigned pal) { put(x, y, ICON[b], pal); if (b == 5) put(x + 1, y, 0x7F, pal); else if (b > 3) put(x + 1, y, ICON[b] + 1u, pal); }
 static void mrow(int f, int y, const char *label, unsigned pal) {
     int sel = mfield == f && view == MAPS;
@@ -164,8 +190,9 @@ static void draw_maps(void) {
     mrow(MF_PAD, 9, d->name, P_TXT); put(25, 9, G_TRI_L, P_AMB); put(26, 9, G_TRI_R, P_AMB);
     text(28, 9, custom(p, d->code) ? "custom" : "default", custom(p, d->code) ? P_AMB : P_GREY);
     mrow(MF_MAP, 11, "Map the buttons", P_TXT);
-    if (d->axes) text(2, 13, "Sticks that move the d-pad", P_GREY);
-    for (int i = 0; i < d->axes; i++) {
+    int na = axes_of((unsigned)mpad);
+    if (na) text(2, 13, "Sticks that move the d-pad", P_GREY);
+    for (int i = 0; i < na; i++) {
         mrow(MF_AXIS + i, 14 + i, AXIS[i], P_TXT);
         if (ax & 128) { int on = ax >> i & 1; for (int k = 0; k < 2; k++) put(25 + k, 14 + i, (on ? G_TOG_ON : G_TOG_OFF) + k, on ? P_AMB : P_LINE); }
         else text(25, 14 + i, "as the core", P_LINE);
@@ -245,22 +272,33 @@ static void draw(void) {
 static void new_profile(int i, const char *name, unsigned core) {
     memset(&profiles[i], 0, sizeof *profiles);
     memcpy(profiles[i].name, name, slen(name));
+    memcpy(profiles[i].version, "AM\1", 4);                                      // version 1.0
     core_of[i] = (uint8_t)core; used[i] = 1;
 }
 static unsigned cycle(unsigned v, int d, unsigned n) { return (v + n + (unsigned)d) % n; }
-static int supported(unsigned pad) { return !PADS[pad].kind || (PADS[pad].kind & CORES[core_of[cur]].pads); }
+static int supported(unsigned pad) { return pad_ok(core_now(cur), pad); }
 
 static void change(Profile *p, int d) {
     uint32_t *s = &p->settings;
+    const Core *c = core_now(cur);
     note_txt = "";
-    if (field == F_CORE) {
-        core_of[cur] = (uint8_t)cycle(core_of[cur], d, NCORES);
-        if (!supported(pad_index(p))) { setbits(s, 0, 5, 0); note_txt = "This core does not support that pad"; }
-    } else if (field == F_OWN) *s ^= 32;
-    else if (field > F_OWN && field < F_MAPS && !(*s & 32)) note_txt = "Turn on settings for this core first";
-    else if (field == F_PAD) { unsigned i = pad_index(p); do i = cycle(i, d, NPADS); while (!supported(i)); setbits(s, 0, 5, PADS[i].code); }
-    else if (field == F_VIDEO) { setbits(s, 10, 4, cycle(bits(*s, 10, 4), d, 10)); if (bits(*s, 10, 4) >= 5) note_txt = "31 kHz: not for 15 kHz CRTs"; }
-    else if (field == F_LINES && bits(*s, 10, 4) <= 2) { setbits(s, 20, 2, cycle(bits(*s, 20, 2), d, 3)); if (bits(*s, 20, 2) == 2) note_txt = "31 kHz: not for 15 kHz CRTs"; }
+    if (field == F_CORE) { core_of[cur] = (uint8_t)cycle(core_of[cur], d, NCORES); note_txt = fit(p, core_now(cur)); }
+    else if (field == F_OWN) { *s ^= 32; fit(p, c); }
+    else if (field == F_PAD) { unsigned i = pad_index(p); do i = cycle(i, d, NPADS); while (!pad_ok(c, i)); setbits(s, 0, 5, PADS[i].code); }
+    else if (field == F_VIDEO) {
+        unsigned v = vid(p);
+        do v = cycle(v, d, 10); while (!video_ok(c, v));
+        setbits(s, 10, 4, v);
+        note_txt = fit(p, c);
+        if (c->video_some >> v & 1) note_txt = "Not in every game of this core";
+        else if (v >= 5) note_txt = "31 kHz: not for 15 kHz CRTs";
+    } else if (field == F_LINES) {
+        unsigned i = pic_index(p), m = pictures(c, vid(p));
+        do i = cycle(i, d, NPIC); while (!(m >> i & 1));
+        set_pic(p, i);
+        if (c->picture_some >> i & 1) note_txt = "Not in every game of this core";
+        else if (PICTURE[i].lines == 2) note_txt = "31 kHz: not for 15 kHz CRTs";
+    }
 }
 static void maps_input(uint32_t k, int dx, int dy) {
     Profile *p = &profiles[cur];
@@ -318,7 +356,7 @@ static void input(uint32_t k) {
         if (k & K_X && used[cur]) for (int i = 0; i < NPROF; i++) if (!used[i]) { profiles[i] = *p; used[i] = 1; core_of[i] = core_of[cur]; cur = i; tune_ok(); break; }
         if (k & K_Y && used[cur]) { if (ask) { used[cur] = 0; ask = 0; sfx(SFX_BACK); } else { ask = 1; sfx(SFX_KEY); } }
     } else if (view == EDIT) {
-        if (dy) { field = (int)cycle((unsigned)field, dy, NF); sfx(SFX_MOVE); }
+        if (dy) { do field = (int)cycle((unsigned)field, dy, NF); while (!selectable(field)); sfx(SFX_MOVE); }
         if (dx) { change(p, dx); sfx(SFX_KEY); }
         if (k & K_A && field == F_MAPS) {
             view = MAPS; mfield = MF_PAD; note_txt = ""; sfx(SFX_KEY);
@@ -339,14 +377,23 @@ static void input(uint32_t k) {
     }
 }
 
+static unsigned find(const char *file) {
+    for (unsigned i = 0; i < NCORES; i++) {
+        const char *a = CORES[i].file, *b = file;
+        while (*a && *a == *b) a++, b++;
+        if (*a == *b) return i;
+    }
+    return 0;
+}
+
 int main(void) {
     uint32_t old = 0, f = IO_FRAME, rep = 0;
-    new_profile(0, "Salon N64", 0);
+    new_profile(0, "Salon N64", find("worldrally"));
     profiles[0].settings = 0x20 | 0x15 | 2 << 6 | 2 << 10 | 1 << 20;            // N64, YPbPr 480i
     profiles[0].sticks[0x15] = 0x81;                                             // solo el eje X, como World Rally
-    new_profile(1, "Arcade stick", 3);
+    new_profile(1, "Arcade stick", find("neogeo"));
     profiles[1].settings = 0x20 | 0x01 | 2 << 6;
-    new_profile(2, "X Board", 4);
+    new_profile(2, "X Board", find("segaxboard"));
     sound_init();
     tune_start();
     for (;;) {

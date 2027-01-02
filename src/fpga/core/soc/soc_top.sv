@@ -38,9 +38,16 @@ module soc_top #(
     output reg         an_hs, an_vs, an_hblank, an_vblank, an_cs_ext, an_csync
 );
     //---------------------------------------------------------------------- CPU
-    reg [3:0] rst_sr = 4'hF;
-    always @(posedge clk48) rst_sr <= {rst_sr[2:0], rst48};
-    wire rst = rst_sr[3];
+    // 340 us de reset: el YM2151 guarda su estado en registros de desplazamiento de 32 pasos
+    // que solo avanzan con su reloj, y hay que vaciarlos enteros
+    reg [1:0]  rst_s = 2'b11;
+    reg [14:0] rst_cnt = 15'd0;
+    always @(posedge clk48) begin
+        rst_s <= {rst_s[0], rst48};
+        if (rst_s[1]) rst_cnt <= 15'd0;
+        else if (!rst_cnt[14]) rst_cnt <= rst_cnt + 15'd1;
+    end
+    wire rst = !rst_cnt[14];
 
     wire        ic, is, dc, ds, dwe;
     wire [29:0] ia, da;
@@ -92,6 +99,7 @@ module soc_top #(
     wire       io_wr  = d_wr && region == 4'd2;
     wire       pcm_wr = io_wr && da[5];
     wire [7:0] fm_dout, p_busy;
+    reg        fm_pend = 1'b0;
     always @(posedge clk48) begin
         k1 <= keys; k2 <= k1;
         vb_s <= {vb_s[1:0], t_vb};
@@ -104,7 +112,7 @@ module soc_top #(
             3'd1: io_q <= frames;
             3'd2: io_q <= usec;
             3'd3: io_q <= {16'd0, vol};
-            3'd5: io_q <= {24'd0, fm_dout};
+            3'd5: io_q <= {24'd0, fm_dout[7] | fm_pend, fm_dout[6:0]};
             3'd6: io_q <= {24'd0, p_busy};
             default: io_q <= 32'd0;
         endcase
@@ -113,7 +121,7 @@ module soc_top #(
 
     //-------------------------------------------------------------------- audio
     // 3,579545 MHz a partir de 48 MHz; cen_p1 es uno de cada dos
-    reg [16:0] fm_acc = 17'd0;
+    reg [16:0] fm_acc = 17'd0;               // no para durante el reset
     reg        fm_cen = 1'b0, fm_cen2 = 1'b0, fm_ph = 1'b0;
     always @(posedge clk48) begin
         fm_cen <= 1'b0; fm_cen2 <= 1'b0;
@@ -122,12 +130,18 @@ module soc_top #(
             fm_cen <= 1'b1; fm_cen2 <= fm_ph; fm_ph <= ~fm_ph;
         end else fm_acc <= fm_acc + 17'd7159;
     end
-    // jt51 captura la escritura en cada ciclo de clk
     wire signed [15:0] fm_l, fm_r, pcm_l, pcm_r;
-    wire fm_sel = io_wr && da[5:1] == 5'd2;
+    // jt51 solo marca 'ocupado' si la escritura coincide con cen_p1: se mantiene hasta entonces
+    reg       fm_a0 = 1'b0;
+    reg [7:0] fm_d = 8'd0;
+    always @(posedge clk48) begin
+        if (fm_cen2) fm_pend <= 1'b0;
+        if (io_wr && da[5:1] == 5'd2) begin fm_pend <= 1'b1; fm_a0 <= da[0]; fm_d <= dd[7:0]; end
+        if (rst) fm_pend <= 1'b0;
+    end
     jt51 u_fm (
-        .rst(rst), .clk(clk48), .cen(fm_cen), .cen_p1(fm_cen2), .cs_n(~fm_sel), .wr_n(~fm_sel), .a0(da[0]),
-        .din(dd[7:0]), .dout(fm_dout), .ct1(), .ct2(), .irq_n(), .sample(), .left(), .right(), .xleft(fm_l), .xright(fm_r)
+        .rst(rst), .clk(clk48), .cen(fm_cen), .cen_p1(fm_cen2), .cs_n(~fm_pend), .wr_n(~fm_pend), .a0(fm_a0),
+        .din(fm_d), .dout(fm_dout), .ct1(), .ct2(), .irq_n(), .sample(), .left(), .right(), .xleft(fm_l), .xright(fm_r)
     );
     pcm8 u_pcm (
         .clk(clk48), .rst(rst), .tick(aud_tick), .wr(pcm_wr), .wr_addr(da[4:0]), .wr_data(dd), .busy(p_busy),

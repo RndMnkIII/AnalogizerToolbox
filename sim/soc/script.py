@@ -40,7 +40,7 @@ key(*["B"] * 11)
 write("CRT salon")
 print("shot 2_teclado")
 key("ST")
-key("D", "R", "R")                          # core: Mortal Kombat II
+key("D", "R", "R", "R")                     # core: Mortal Kombat II
 key("D", "R")                               # ajustes propios
 key("D", "R", "R", "R")                     # SNES
 key("D", "R", "R")                          # YPbPr
@@ -51,15 +51,21 @@ key("B", "ST", "L1", "B")                   # A <- B, B se salta, X <- L1, Y <- 
 print("shot 3_asistente")
 key("X", "SE")                              # Y <- X y saltar el resto
 print("shot 4_mapa_snes")
-key("U", "L", "L", "L", "L")                # de SNES a Nintendo 64, hacia atras
+key("U", "L", "L", "L")                # de SNES a Nintendo 64, hacia atras
 key("D", "D", "A")                          # eje X a la cruceta, el Y no
 print("shot 5_mapa_n64")
 key("B")
 print("shot 6_perfil")
-key("B")
 print("dump profiles.bin")
+key("U", "U", "U", "U", "U")                # al campo Core
+key("R", "R", "R", "R")                     # hasta SpaceFish: sin YPbPr, sin 480i
+print("shot 7_spacefish")
+key("D", "D", "D", "R")                     # Video: de RGBS solo se pasa a RGsB
+key("D")                                    # Picture no se puede elegir: salta a Buttons
+print("shot 8_spacefish_video")
+key("B")
 key("R1")
-print("shot 7_sonido")
+print("shot 9_sonido")
 key("D", "A")
 print("wait 8")
 key("D", "A")

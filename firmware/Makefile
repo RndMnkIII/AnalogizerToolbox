@@ -8,7 +8,7 @@ DATA = ../src/fpga/core/soc/data
 all: build.bin
 	python3 ../tools/bin2lanes.py build.bin $(DATA)/fw
 	$(CROSS)size build.elf
-%.o: %.c hw.h sound.h glyphs.h
+%.o: %.c hw.h sound.h glyphs.h cores.h
 	$(CROSS)gcc $(CFLAGS) -c $< -o $@
 %.o: %.S
 	$(CROSS)gcc -march=rv32im -mabi=ilp32 -c $< -o $@
