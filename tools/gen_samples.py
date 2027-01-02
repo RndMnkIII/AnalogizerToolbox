@@ -104,7 +104,7 @@ def chord(notes):
     sr, n = 48000, int(48000 * .5)
     x = np.arange(n) / sr
     a = sum(saws(x, hz(m), 5, .008) for m in notes)
-    a = filtered(a, sr, 650 + 4600 * np.exp(-x / .11), .5)
+    a = filtered(a, sr, 1300 + 7000 * np.exp(-x / .10), .5)
     a = np.tanh(1.8 * a / np.abs(a).max()) * np.minimum(x / .003, 1) * np.exp(-x / .28)
     return room(resample_poly(a, 1, 3), R, .3, 250)
 
@@ -118,7 +118,7 @@ def talkbox():
     src = 2 * (ph % 1) - 1 + .6 * (2 * ((ph * 1.006) % 1) - 1) + .5 * np.sign(np.sin(np.pi * 2 * ph) + .3)
     out = 0
     m = np.interp(x, [0, .07, .2, .44], [0, 1, .8, .1])                       # u -> a -> o
-    for (f0, f1), g, q in (((340, 780), 1, .22), ((800, 1350), .8, .16), ((2300, 2650), .45, .12), ((3300, 3500), .25, .1)):
+    for (f0, f1), g, q in (((340, 780), 1, .22), ((800, 1350), .8, .16), ((2300, 2650), .8, .12), ((3300, 3500), .55, .1)):
         c = f0 + (f1 - f0) * m
         lo = bd = 0.
         y = np.zeros(n)
@@ -179,7 +179,7 @@ S = [("KICK", kick(), R), ("CLAP", clap(), R), ("HAT", shaker(), R), ("OPENHAT",
      ("MOVE", marimba(880), R), ("KEY", key(), R), ("BACK", back(), R),
      ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025),
      ("MAJ", chord((58, 65, 70, 72, 74)), R), ("MIN", chord((57, 64, 67, 69, 72)), R),   # si bemol con novena; la menor septima
-     ("TALK", talkbox(), R), ("DARK", bass(150, 500, .07), R), ("GROWL", bass(260, 3600, .09), R)]
+     ("TALK", talkbox(), R), ("DARK", bass(150, 500, .07), R), ("GROWL", bass(420, 6200, .075), R)]
 out = ["// Generado por tools/gen_samples.py: no editar", "#pragma once", "#include <stdint.h>"]
 data, rows = [], []
 for name, a, sr in S:
