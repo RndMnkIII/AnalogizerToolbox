@@ -31,6 +31,9 @@ cien ejemplos (campos, bytes y lo que debe salir) para probarlos.
   avisar, lo que puso otra más nueva.
 - Las líneas y el giro conservan su valor aunque no se apliquen a la salida de vídeo: los cores saben cuándo ignorarlos.
 - El valor 3 de líneas, giro y frecuencia está reservado. Se lee como 0.
+- **El archivo mide exactamente 4 bytes y no debe crecer.** Muchos cores publicados solo miran los cuatro bits bajos de la
+  dirección y tomarían la palabra de 0x10, 0x20... por la configuración, el core de PlayStation apaga Analogizer si no mide
+  4, y otros guardan ajustes del menú en +4, +8 y +10h. Los datos nuevos van en un archivo aparte.
 
 ## Reglas para los cores
 
