@@ -153,12 +153,12 @@ static void row(void) {
         else { opm(0x0F, 0); off(7); patch(7, CH[7].patch, CH[7].pan); wind = 0; }
     }
 
-    // el robot: dice el nombre, lo tartamudea antes de cada estribillo y canta la melodia
-    if (stop && !duck) { if (step != 15) chop(7, S_VOC_NAME, 0, step < 12 ? 2600 : 1300, step < 12 ? 0 : (int)step - 12, 130, 130); }
-    else if (step == 0 && (bar == DROP || bar == DROP + 4 || bar == CALM || bar == FINAL)) chop(7, S_VOC_NAME, 0, 65535, 0, 160, 160);
-    else if (full && (bar & 3) && HOOK[bar & 3][step]) {
+    // el robot canta la melodia, sin palabras. El nombre solo se oye una vez, al arrancar (say)
+    static const uint8_t FILL[8] = { 57, 0, 60, 0, 62, 0, 64, 67 };                // remate antes de cada estribillo
+    unsigned t = stop ? FILL[step - 8] : full ? HOOK[bar & 3][step] : 0u;
+    if (t) {
         unsigned l = (bar >= FINAL ? 90u : 120u) * swell / 16u;
-        chop(7, S_TALK, 0, 65535, HOOK[bar & 3][step] - 65, step & 4 ? l : l * 7 / 8, step & 4 ? l * 7 / 8 : l);
+        chop(7, S_TALK, 0, 65535, (int)t - 65, step & 4 ? l : l * 7 / 8, step & 4 ? l * 7 / 8 : l);
     }
 
     if (++step == 16) { step = 0; if (++bar == BARS) bar = LOOP; }

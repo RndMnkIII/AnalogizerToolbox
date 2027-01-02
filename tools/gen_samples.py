@@ -175,34 +175,9 @@ def voice(text, speed=150, pitch=78):
     return np.tanh(2.4 * a)
 
 
-def vocoder(text, notes, speed=115, pitch=45):
-    """La voz de espeak-ng abre y cierra 20 bandas de un acorde de dientes de sierra."""
-    with tempfile.TemporaryDirectory() as d:
-        f = f"{d}/v.wav"
-        subprocess.run(["espeak-ng", "-v", "en-us", "-s", str(speed), "-p", str(pitch), "-a", "180", "-w", f, text], check=True)
-        with wave.open(f) as w:
-            sr, a = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), "<i2") / 32768
-    on = np.nonzero(np.abs(a) > 0.02 * np.abs(a).max())[0]
-    a = a[on[0]:on[-1]]
-    a = np.concatenate([a, np.zeros(int(sr * .05))])
-    x = np.arange(len(a)) / sr
-    car = sum(2 * ((hz(n) * c * x + rng.uniform()) % 1) - 1 for n in notes for c in (0.996, 1, 1.004)) / len(notes)
-    car = car + 0.3 * noise(len(a))
-    edge = np.geomspace(140, 7200, 21)
-    low = butter(2, 38, "low", fs=sr, output="sos")
-    out = 0
-    for lo, hi in zip(edge, edge[1:]):
-        bp = butter(3, [lo, hi], "band", fs=sr, output="sos")
-        out = out + sosfilt(bp, car) * np.maximum(sosfilt(low, np.abs(sosfilt(bp, a))), 0) * (hi / 900) ** 0.35
-    out = resample_poly(out, 11025, sr)
-    out = band(out, 120, None, 11025)
-    return room(np.tanh(2.8 * out / np.abs(out).max()), 11025, .25, 350)
-
-
 S = [("KICK", kick(), R), ("CLAP", clap(), R), ("HAT", shaker(), R), ("OPENHAT", .8 * hat(38, 110), R), ("TOM", tom(), R),
      ("MOVE", marimba(880), R), ("KEY", key(), R), ("BACK", back(), R),
      ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025),
-     ("VOC_NAME", vocoder("Analogizer", (38, 50, 57, 62, 65, 69)), 11025),          # re menor
      ("MAJ", chord((58, 65, 70, 72, 74)), R), ("MIN", chord((57, 64, 67, 69, 72)), R),   # si bemol con novena; la menor septima
      ("TALK", talkbox(), R), ("DARK", bass(150, 500, .07), R), ("GROWL", bass(260, 3600, .09), R)]
 out = ["// Generado por tools/gen_samples.py: no editar", "#pragma once", "#include <stdint.h>"]
