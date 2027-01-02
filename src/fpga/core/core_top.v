@@ -1034,6 +1034,12 @@ openFPGA_Pocket_Analogizer #(
 );
 
 //------------------------------------------------------------------ audio
+`ifdef TOOLBOX2
+i2s_out u_i2s (
+    .clk_74a ( clk_74a ), .clk48 ( clk_sys48 ), .left ( aud_l ), .right ( aud_r ), .tick ( aud_tick ),
+    .mclk ( audio_mclk ), .lrck ( audio_lrck ), .dac ( audio_dac )
+);
+`else
 // I2S en silencio (MCLK 12,288 MHz, SCLK = MCLK/4, LRCK = 48 kHz)
 reg  [21:0] audgen_accum = 22'd0;
 reg         audgen_mclk = 1'b0;
@@ -1060,22 +1066,6 @@ end
 
 assign audio_mclk = audgen_mclk;
 assign audio_lrck = audgen_lrck;
-`ifdef TOOLBOX2
-// La muestra se guarda en clk_sys48 justo despues de cada flanco de LRCK y se carga en el registro
-// de desplazamiento un ciclo de SCLK mas tarde (325 ns): para entonces lleva tiempo quieta.
-// I2S: el bit mas alto sale un SCLK despues del cambio de LRCK; LRCK a 0 es el canal izquierdo.
-reg  [2:0]  lr48 = 3'd0;
-reg  [15:0] i2s_hold = 16'd0, i2s_r = 16'd0;
-always @(posedge clk_sys48) begin
-    lr48 <= {lr48[1:0], audgen_lrck};
-    if (lr48[2] && !lr48[1]) begin i2s_hold <= aud_l; i2s_r <= aud_r; end
-    if (!lr48[2] && lr48[1]) i2s_hold <= i2s_r;
-end
-assign aud_tick = lr48[2] && !lr48[1];
-reg  [15:0] i2s_sh = 16'd0;
-always @(negedge audgen_sclk) i2s_sh <= (audgen_lrck_cnt == 5'd0) ? i2s_hold : {i2s_sh[14:0], 1'b0};
-assign audio_dac = i2s_sh[15];
-`else
 assign audio_dac  = 1'b0;
 `endif
 

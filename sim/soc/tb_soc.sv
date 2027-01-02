@@ -1,13 +1,16 @@
 // Toolbox 2: la maquina entera ejecutando el programa. Un guion de botones
 // (out/keys.txt: cuadro y botones en hex; "shot nombre"; "end") y se guarda lo que
-// saldria por la pantalla (.ppm) y por los altavoces (audio.raw, 48 kHz estereo 16 bits).
+// saldria por la pantalla (.ppm) y por los altavoces: mix.raw es lo que entrega la mezcla y
+// i2s.raw lo que leeria la Pocket en los pines MCLK, LRCK y DAC (estereo, 16 bits).
 `timescale 1ns/1ps
 module tb_soc;
     reg clk48 = 0, clk6 = 0, rst = 1;
-    integer div = 0, t48 = 0;
+    integer div = 0;
     always #10.4166 begin clk48 = ~clk48; if (clk48) begin div = div + 1; if (div == 4) begin clk6 = ~clk6; div = 0; end end end
     reg [15:0] keys = 0;
-    reg        tick = 0;
+    wire       tick, mclk, lrck, dac;
+    reg        clk74 = 0;
+    always #6.734 clk74 = ~clk74;
     wire signed [15:0] l, r;
     wire [23:0] rgb; wire de, hs, vs, an_vb;
     soc_top #(.FW0("data/fw0.hex"), .FW1("data/fw1.hex"), .FW2("data/fw2.hex"), .FW3("data/fw3.hex"),
@@ -18,8 +21,24 @@ module tb_soc;
     integer fa, fk, fp, frame = 0, n, pk = 0, px = 0, code;
     string cmd, arg, shot = "";
     always @(posedge clk48) begin
-        t48 <= t48 == 999 ? 0 : t48 + 1; tick <= t48 == 999;
-        if (t48 == 998 && !rst) $fwrite(fa, "%c%c%c%c", l[7:0], l[15:8], r[7:0], r[15:8]);
+        if (tick && !rst) $fwrite(fa, "%c%c%c%c", l[7:0], l[15:8], r[7:0], r[15:8]);
+    end
+    i2s_out u_i2s (.clk_74a(clk74), .clk48(clk48), .left(l), .right(r), .tick(tick), .mclk(mclk), .lrck(lrck), .dac(dac));
+    // receptor I2S: rehace SCLK a partir de MCLK (entre 4) y lee en el flanco de subida
+    integer fi, nbit = 99, mc = 0, edges = 0;
+    reg [1:0]  rdiv = 0;
+    reg        lr_q = 0;
+    reg [15:0] word, lw;
+    always @(posedge mclk) begin
+        rdiv <= rdiv + 1; mc <= mc + 1;
+        if (rdiv == 2'd1) begin                          // flanco de subida de SCLK
+            lr_q <= lrck;
+            if (lrck != lr_q) begin nbit <= 0; edges <= edges + 1; end      // este ciclo es el de retardo
+            else if (nbit < 16) begin
+                word = {word[14:0], dac}; nbit <= nbit + 1;
+                if (nbit == 15 && !rst) begin if (!lrck) lw = word; else $fwrite(fi, "%c%c%c%c", lw[7:0], lw[15:8], word[7:0], word[15:8]); end
+            end
+        end
     end
     reg [23:0] img [0:76799];
     integer peak = 0;
@@ -30,7 +49,7 @@ module tb_soc;
         $fclose(fp); $display("cuadro %0d: %s.ppm", frame, name);
     endtask
     initial begin
-        fa = $fopen("out/audio.raw", "wb"); fk = $fopen("out/keys.txt", "r");
+        fa = $fopen("out/mix.raw", "wb"); fi = $fopen("out/i2s.raw", "wb"); fk = $fopen("out/keys.txt", "r");
         repeat (20) @(posedge clk6); rst = 0;
         while (!$feof(fk)) begin
             code = $fscanf(fk, "%s %s\n", cmd, arg);
@@ -44,7 +63,7 @@ module tb_soc;
                 $fclose(fp);
             end
         end
-        $fclose(fa); $display("fin en el cuadro %0d", frame); $finish;
+        $fclose(fa); $fclose(fi); $display("fin en el cuadro %0d", frame); $display("LRCK: %0.2f Hz", edges / 2.0 / ($realtime * 1e-9)); $finish;
     end
     integer dut_profiles;
     initial if (!$value$plusargs("profiles=%d", dut_profiles)) dut_profiles = 0;

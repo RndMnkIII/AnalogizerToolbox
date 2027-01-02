@@ -1,0 +1,55 @@
+name: Simulate
+
+# Toolbox 2: the whole machine in Verilator (CPU running the real program, YM2151, PCM, mixer, I2S and video).
+# The artifacts hold the sound read from the I2S pins (.wav) and the screens (.png).
+on:
+  push:
+    branches: [toolbox2-proto]
+    paths: ['firmware/**', 'sim/soc/**', 'src/fpga/core/soc/**', 'tools/render_song/**', '.github/workflows/simulate.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [script, song, cores]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq verilator gcc-riscv64-unknown-elf ffmpeg python3-numpy python3-pil
+      - name: Firmware in the repository matches the source
+        run: |
+          make -C firmware
+          git diff --stat --exit-code -- src/fpga/core/soc/data || echo "::warning::fw*.hex differ from a fresh build"
+      - name: Simulate
+        run: |
+          set -o pipefail
+          SECONDS=0
+          SCRIPT=${{ matrix.script }}.py ./sim/soc/run.sh | tee log.txt
+          echo "::notice title=${{ matrix.script }}::$(grep -E 'audio|I2S|LRCK|fin en' log.txt | tr '\n' ';') $((SECONDS / 60)) min"
+      - name: Compare with the quick render
+        if: matrix.script == 'song'
+        run: |
+          tools/render_song/run.sh 3700 render.wav say0@0
+          echo "::notice title=compare::$(python3 sim/soc/compare.py sim/soc/out/audio.wav render.wav)"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulation-${{ matrix.script }}
+          path: |
+            sim/soc/out/*.png
+            sim/soc/out/audio.wav
+            sim/soc/out/profile?.bin
+          if-no-files-found: warn

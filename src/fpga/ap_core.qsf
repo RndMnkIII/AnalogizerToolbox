@@ -782,6 +782,7 @@ set_global_assignment -name VERILOG_MACRO "TOOLBOX2=1"
 set_global_assignment -name SYSTEMVERILOG_FILE core/soc/soc_top.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/soc/soc_ram.sv
 set_global_assignment -name SYSTEMVERILOG_FILE core/soc/pcm8.sv
+set_global_assignment -name SYSTEMVERILOG_FILE core/soc/i2s_out.sv
 set_global_assignment -name VERILOG_FILE core/soc/cpu/VexRiscv_Lite.v
 set_global_assignment -name QIP_FILE core/soc/jt51/jt51.qip
 set_global_assignment -name SYSTEMVERILOG_FILE core/n64/joybus_tx.sv
