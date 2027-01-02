@@ -31,6 +31,9 @@ examples (fields, bytes and what should come out) to test them with.
   saying so, what a newer one set.
 - Lines and rotation keep their value when they do not apply to the video output: the cores know when to ignore them.
 - Value 3 of lines, rotation and refresh rate is reserved. It is read as 0.
+- **The file is exactly 4 bytes and must not grow.** Many published cores only look at the low four bits of the address and
+  would take the word at 0x10, 0x20... for the settings, the PlayStation core turns Analogizer off if the size is not 4, and
+  others keep menu settings at +4, +8 and +10h. New data goes in a separate file.
 
 ## Rules for cores
 
