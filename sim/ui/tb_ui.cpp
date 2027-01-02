@@ -1,3 +1,4 @@
+#include <cstring>
 // Banco de la interfaz: recorre todas las pantallas como lo haria el usuario,
 // comprueba el estado y mide los timings de cada modo de video.
 #include <cstdio>
@@ -1099,28 +1100,66 @@ int main(int argc, char** argv) {
         CHECK(has(14, "UNKNOWN (0x09)"), "asignacion desconocida");
         CHECK(has(15, "UNKNOWN (0x07)"), "region desconocida");
         capture("25_resumen_desconocido");
-        // lineas y giro (bits 20 a 23): cargar, mostrar, cambiar y componer
-        start(1, (1u << 5) | (2u << 10) | (1u << 20) | (2u << 22));
-        CHECK(has(10, "480i/576i") && has(10, "TURN 90 CCW"), "resumen: lineas y giro");
-        CHECK(has(18, "20 08 90 00"), "resumen: bytes con lineas y giro");
+        // lineas, giro y frecuencia (bits 20 a 25): cargar, mostrar, cambiar y componer
+        const uint32_t YP = (1u << 5) | (2u << 10);
+        start(1, YP | (1u << 20) | (2u << 22) | (2u << 24));
+        CHECK(has(10, "480i/576i 90 CCW TV STD"), "resumen: lineas, giro y frecuencia");
+        CHECK(has(18, "20 08 90 02"), "resumen: bytes");
         capture("27_resumen_lineas");
         press(KX);
         for (int i = 0; i < 4; i++) press(RIGHT);
-        CHECK(t->d_page == 4 && has(14, "480i/576i") && has(16, "90 CCW"), "SETUP: lineas y giro");
+        CHECK(t->d_page == 4 && has(13, "480i/576i") && has(14, "TV STANDARD") && has(15, "90 CCW") &&
+              has(17, "480i/576i 59.94/50 Hz 15kHz") && has(18, "slightly faster"), "SETUP: la imagen");
         for (int i = 0; i < 3; i++) press(DOWN);
         press(KA);
-        CHECK(t->d_composed == ((1u << 5) | (2u << 10) | (2u << 20) | (2u << 22)) && has(14, "480p/576p") &&
-              has(15, "31 kHz"), "a 480p: %08x", t->d_composed);
+        CHECK(t->d_composed == (YP | (2u << 20) | (2u << 22) | (2u << 24)) && has(13, "480p/576p") &&
+              has(17, "31kHz") && has(18, "31 kHz can damage"), "a 480p: %08x", t->d_composed);
         capture("28_setup_480p");
-        press(KA); CHECK(has(14, "NATIVE") && !has(15, "31 kHz"), "a nativo");
-        press(DOWN); CHECK(t->d_cur == 4, "cursor en el giro %d", t->d_cur);
-        press(KA); CHECK(has(16, "OFF"), "sin giro");
-        CHECK(t->d_composed == ((1u << 5) | (2u << 10)), "todo a 0: %08x", t->d_composed);
-        press(KA); CHECK(t->d_composed == ((1u << 5) | (2u << 10) | (1u << 22)), "CW: %08x", t->d_composed);
+        press(KA); CHECK(has(13, "NATIVE") && has(17, "15kHz") && has(15, "needs 480 lines"), "a nativo");
+        press(DOWN); CHECK(t->d_cur == 4, "cursor en la frecuencia %d", t->d_cur);
+        press(KA); CHECK(has(14, "AUTO>TV STD") && has(17, "NATIVE    59.94/50 Hz"), "Auto con YPbPr");
+        press(KA); CHECK(has(14, "ORIGINAL") && has(17, "game's rate") && has(18, "may not accept"), "original con YPbPr avisa");
+        capture("28_setup_original");
+        press(DOWN); CHECK(t->d_cur == 5, "cursor en el giro %d", t->d_cur);
+        press(KA); CHECK(t->d_composed == (YP | (2u << 22) | (1u << 24)), "sin 480 lineas el giro no se toca: %08x", t->d_composed);
         press(DOWN); CHECK(t->d_cur == 0, "la lista da la vuelta");
-        // valor 3, reservado: se ensena, pero se carga como 0 y se graba corregido
-        start(1, (1u << 5) | (3u << 20) | (3u << 22));
-        CHECK(has(10, "UNKNOWN") && t->d_composed == (1u << 5), "reservados: %08x", t->d_composed);
+        // con una salida sin 480 lineas, las dos opciones en gris, sin cambiar lo guardado
+        start(1, (1u << 5) | (3u << 10) | (1u << 20) | (1u << 22));
+        press(KX);
+        for (int i = 0; i < 4; i++) press(RIGHT);
+        CHECK(has(13, "RGB/YPbPr only") && has(15, "RGB/YPbPr only") && has(14, "AUTO>ORIGINAL") &&
+              has(17, "NATIVE    game's rate 15kHz"), "Y/C: lo que no vale");
+        for (int i = 0; i < 3; i++) press(DOWN);
+        press(KA); CHECK(t->d_composed == ((1u << 5) | (3u << 10) | (1u << 20) | (1u << 22)), "y no se cambia: %08x", t->d_composed);
+        capture("28_setup_yc");
+        // valor 3, reservado: se ensena, pero se carga como 0; los bits 19 y 26 a 31 se conservan
+        start(1, (1u << 5) | (3u << 20) | (3u << 22) | (3u << 24) | (1u << 19) | (0x2Au << 26));
+        CHECK(has(10, "UNKNOWN") && t->d_composed == ((1u << 5) | (1u << 19) | (0x2Au << 26)), "reservados: %08x", t->d_composed);
+        // los ejemplos comunes a todas las herramientas (docs/analogizer-bin-vectors.json)
+        {
+            FILE* f = fopen((outdir + "/../../docs/analogizer-bin-vectors.json").c_str(), "r");
+            CHECK(f != nullptr, "falta docs/analogizer-bin-vectors.json");
+            char ln[512]; int nvec = 0;
+            while (f && fgets(ln, sizeof ln, f)) {
+                unsigned b0, b1, b2, b3;
+                const char* q = strstr(ln, "\"bytes\": \"");
+                if (!q || sscanf(q + 10, "%x %x %x %x", &b0, &b1, &b2, &b3) != 4) continue;
+                const uint32_t w = b0 | b1 << 8 | b2 << 16 | b3 << 24;
+                nvec++;
+                start(1, w); press(KX);
+                for (int i = 0; i < 4; i++) press(RIGHT);
+                CHECK(t->d_composed == w, "ejemplo %08x: sale %08x", w, t->d_composed);
+                if (!(w & 0x20)) { CHECK(!has(17, "kHz"), "desactivado: sin resultado"); continue; }
+                const char* o = strstr(ln, "\"out\"");
+                const int ol = atoi(strstr(o, "\"lines\": ") + 9);
+                CHECK(has(17, ol == 0 ? "NATIVE" : ol == 1 ? "480i/576i" : "480p/576p") &&
+                      has(17, strstr(o, "standard") ? "59.94/50 Hz" : "game's rate") &&
+                      has(17, strstr(o, "\"khz\": 31") ? "31kHz" : "15kHz"), "ejemplo %08x: resultado", w);
+            }
+            if (f) fclose(f);
+            printf("  ejemplos comunes: %d\n", nvec);
+            CHECK(nvec >= 100, "faltan ejemplos (%d)", nvec);
+        }
         // sin mando SNAC no hay jugadores que mostrar; PlayStation pide B
         start(1, (1u << 5) | (4u << 10) | (4u << 16) | (1u << 14) | (1u << 15));
         CHECK(has(9, "Y/C PAL") && has(12, "None - Pocket/Dock pads") && has(15, "Force PAL"),
