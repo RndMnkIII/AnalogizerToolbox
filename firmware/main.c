@@ -244,30 +244,31 @@ static void draw_keys(void) {
     for (int i = 0; i < 5; i++) { put(x, 24, H[i].icon, P_AMB); x = text(x + 1, 24, H[i].s, P_GREY) + 1; }
 }
 
-static int snd;
-enum { SN_SONG, SN_JR, SN_FX, SN_LEFT, SN_RIGHT, SN_VOLM, SN_VOLE, NSND };
-static const char *const SND[] = { "Music", "Jr.'s voice", "Effects", "Left channel", "Right channel", "Music volume", "Effects volume" };
+static int snd, fx;
+enum { SN_FX, SN_JR, SN_LEFT, SN_RIGHT, SN_VOLM, SN_VOLE, NSND };
+static const char *const SND[] = { "", "Jr.'s voice", "Left channel", "Right channel", "Synth volume", "Sample volume" };
+static const char *const FXN[NSFX] = { "Degauss", "Glass tick", "Enter", "Back", "Channel hop", "Key", "Erase", "Relay", "Sync lock", "Connector", "Rolling", "Disk write", "Tube off" };
 static void draw_sound(void) {
-    text(1, 7, "SOUND", P_CYAN); text(8, 7, "\"Fifteen Kilohertz\"", P_LINE);
+    text(1, 7, "SOUND", P_CYAN); text(8, 7, "the CRT effects kit", P_LINE);
     for (int i = 0; i < NSND; i++) {
         int y = 9 + 2 * i, sel = i == snd;
         if (sel) { put(1, y, G_CAP_L, P_AMB); fill(2, y, 18, 1, ' ', P_SEL); put(20, y, G_CAP_R, P_AMB); }
-        text(2, y, SND[i], sel ? P_SEL : P_TXT);
-        if (i == SN_SONG) for (int k = 0; k < 2; k++) put(17 + k, y, (song_on() ? G_TOG_ON : G_TOG_OFF) + k, sel ? P_SEL : song_on() ? P_AMB : P_LINE);
+        text(2, y, i == SN_FX ? FXN[fx] : SND[i], sel ? P_SEL : P_TXT);
+        if (i == SN_FX) { text(16, y, "/13", sel ? P_SEL : P_LINE); put(14, y, fx >= 9 ? '1' : ' ', sel ? P_SEL : P_LINE); put(15, y, (uint8_t)('0' + (fx + 1) % 10), sel ? P_SEL : P_LINE); }
         if (i >= SN_VOLM) {
             unsigned v = (IO_VOLUME >> (i == SN_VOLM ? 0 : 8) & 255) / 32;
             for (unsigned k = 0; k < 8; k++) put(25 + (int)k, y, k < v ? G_BAR_ON : G_BAR_OFF, k < v ? P_AMB : P_LINE);
         }
     }
-    text(25, 17, "FM", P_GREY); text(34, 17, "PCM", P_GREY);
+    text(25, 16, "FM", P_GREY); text(34, 16, "PCM", P_GREY);
     text(2, 25, "YM2151, 8 channels + PCM, 8 voices", P_GREY);
-    if (snd == SN_SONG) hint(1, G_BTN_A, "On / off"); else if (snd < SN_VOLM) hint(1, G_BTN_A, "Play"); else hint(1, G_D_L, "Change");
+    if (snd < SN_VOLM) hint(1, G_BTN_A, snd == SN_FX ? "Play   </> Choose" : "Play"); else hint(1, G_D_L, "Change");
 }
 static void draw_meters(void) {                  // en cada cuadro, solo lo que cambia
     static const uint8_t X[12] = { 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37 };
     for (int i = 0; i < 12; i++) for (int k = 0; k < 8; k++) {
         int lit = 2 * k < meter[i];
-        put(X[i], 16 - k, lit ? G_BAR_ON : ' ', k > 5 ? P_RED : i < 8 ? P_CYAN : P_AMB);
+        put(X[i], 15 - k, lit ? G_BAR_ON : ' ', k > 5 ? P_RED : i < 8 ? P_CYAN : P_AMB);
     }
 }
 static void draw(void) {
@@ -317,13 +318,13 @@ static void change(Profile *p, int d) {
 static void maps_input(uint32_t k, int dx, int dy) {
     Profile *p = &profiles[cur];
     unsigned t = PADS[mpad].code;
-    if (dy) { do mfield = (int)cycle((unsigned)mfield, dy, NMF); while (!mf_shown(mfield)); note_txt = ""; sfx(SFX_MOVE); }
-    if (dx && mfield == MF_PAD) { do mpad = (int)cycle((unsigned)mpad, dx, NPADS); while (!mpad || !supported((unsigned)mpad)); sfx(SFX_KEY); }
+    if (dy) { do mfield = (int)cycle((unsigned)mfield, dy, NMF); while (!mf_shown(mfield)); note_txt = ""; sfx(SFX_MOVE | (unsigned)mfield << 8); }
+    if (dx && mfield == MF_PAD) { do mpad = (int)cycle((unsigned)mpad, dx, NPADS); while (!mpad || !supported((unsigned)mpad)); sfx(SFX_SWITCH); }
     if (k & K_A) {
         note_txt = "";
-        if (mfield == MF_MAP) { memset(chosen, SKIPPED, 8); step = 0; view = WIZARD; sfx(SFX_KEY); }
-        else if (mfield == MF_RESET) { p->map[t] = 0; p->sticks[t] = 0; note_txt = "Default map"; sfx(SFX_BACK); }
-        else if (mfield >= MF_AXIS) { p->sticks[t] = (uint8_t)((p->sticks[t] | 128) ^ (1u << (mfield - MF_AXIS))); sfx(SFX_KEY); }
+        if (mfield == MF_MAP) { memset(chosen, SKIPPED, 8); step = 0; view = WIZARD; sfx(SFX_ENTER); }
+        else if (mfield == MF_RESET) { p->map[t] = 0; p->sticks[t] = 0; note_txt = "Default map"; sfx(SFX_DELETE); }
+        else if (mfield >= MF_AXIS) { p->sticks[t] = (uint8_t)((p->sticks[t] | 128) ^ (1u << (mfield - MF_AXIS))); sfx(SFX_SWITCH); }
     }
     if (k & K_B) { view = EDIT; note_txt = ""; sfx(SFX_BACK); }
 }
@@ -333,34 +334,34 @@ static void wizard_input(uint32_t k) {
     if (k & K_DOWN) { view = MAPS; sfx(SFX_BACK); return; }                       // cancelar: no cambia nada
     if (k & K_LEFT) { if (step) chosen[--step] = SKIPPED; sfx(SFX_BACK); return; }
     if (k & K_SELECT) step = 8;
-    else if (k & K_START) { chosen[step++] = SKIPPED; sfx(SFX_MOVE); }
+    else if (k & K_START) { chosen[step++] = SKIPPED; sfx(SFX_MOVE | (unsigned)step << 8); }
     else for (unsigned b = 0; b < 8; b++) if (k >> (4 + b) & 1) {
         for (int i = 0; i < step; i++) if (chosen[i] == b) {
             memset(msg, 0, sizeof msg);
             memcpy(msg, BTN[b], slen(BTN[b])); memcpy(msg + slen(msg), " is already used for ", 21); memcpy(msg + slen(msg), BTN[i], slen(BTN[i]));
-            note_txt = msg; say(SAY_NO); return;
+            note_txt = msg; sfx(SFX_ERROR); return;
         }
-        chosen[step++] = (uint8_t)b; sfx(SFX_KEY);
+        sfx(SFX_PLUG | (unsigned)step << 8); chosen[step++] = (uint8_t)b;
         break;
     }
-    if (step == 8) { profiles[cur].map[PADS[mpad].code] = one_to_one(chosen); view = MAPS; note_txt = "Map saved in the profile"; tune_ok(); say(SAY_SAVED); }
+    if (step == 8) { profiles[cur].map[PADS[mpad].code] = one_to_one(chosen); view = MAPS; note_txt = "Map saved in the profile"; sfx(SFX_SAVE); }
 }
 static void input(uint32_t k) {
     Profile *p = &profiles[cur];
     int dx = (k & K_RIGHT) ? 1 : (k & K_LEFT) ? -1 : 0, dy = (k & K_DOWN) ? 1 : (k & K_UP) ? -1 : 0;
-    if (view < KEYS && (k & (K_L1 | K_R1))) { tab = (int)cycle((unsigned)tab, k & K_R1 ? 1 : -1, NTABS); sfx(SFX_MOVE); return; }
+    if (view < KEYS && (k & (K_L1 | K_R1))) { tab = (int)cycle((unsigned)tab, k & K_R1 ? 1 : -1, NTABS); sfx(SFX_TAB | (k & K_R1 ? 0u : 256u)); return; }
     if (tab == TAB_SOUND) {
-        if (dy) { snd = (int)cycle((unsigned)snd, dy, NSND); sfx(SFX_MOVE); }
+        if (dy) { snd = (int)cycle((unsigned)snd, dy, NSND); sfx(SFX_MOVE | (unsigned)snd << 8); }
+        if (dx && snd == SN_FX) { fx = (int)cycle((unsigned)fx, dx, NSFX); sfx((unsigned)fx); }              // elegir ya es oirlo
         if (dx && snd >= SN_VOLM) {
             int sh = snd == SN_VOLM ? 0 : 8, v = (int)(IO_VOLUME >> sh & 255) + 32 * dx;
             v = v < 0 ? 0 : v > 255 ? 255 : v & ~31;
-            IO_VOLUME = (IO_VOLUME & ~(255u << sh)) | (unsigned)v << sh; sfx(SFX_MOVE);
+            IO_VOLUME = (IO_VOLUME & ~(255u << sh)) | (unsigned)v << sh; sfx(SFX_ENTER);
         }
         if (k & K_A) {
             static uint8_t n;
-            if (snd == SN_SONG) song_play(!song_on());
+            if (snd == SN_FX) sfx((unsigned)fx);
             else if (snd == SN_JR) { say(n); n = (uint8_t)((n + 1) % 3); }
-            else if (snd == SN_FX) { sfx(n % 3u); n = (uint8_t)((n + 1) % 3); }
             else if (snd < SN_VOLM) tone_side(snd - SN_LEFT);
         }
         return;
@@ -368,32 +369,32 @@ static void input(uint32_t k) {
     if (view == MAPS) { maps_input(k, dx, dy); return; }
     if (view == WIZARD) { wizard_input(k); return; }
     if (view == LIST) {
-        if (dy) { cur = (int)cycle((unsigned)cur, dy, NPROF); ask = 0; sfx(SFX_MOVE); }
+        if (dy) { cur = (int)cycle((unsigned)cur, dy, NPROF); ask = 0; sfx(SFX_MOVE | (unsigned)cur << 8); }
         if (k & K_A) {
-            if (!used[cur]) { new_profile(cur, "New profile", 0); tune_ok(); } else sfx(SFX_KEY);
+            if (!used[cur]) { new_profile(cur, "New profile", 0); sfx(SFX_PLUG); } else sfx(SFX_ENTER);
             view = EDIT; field = 0; ask = 0; wanted = p->settings; note_txt = "";
         }
-        if (k & K_X && used[cur]) for (int i = 0; i < NPROF; i++) if (!used[i]) { profiles[i] = *p; used[i] = 1; core_of[i] = core_of[cur]; cur = i; tune_ok(); break; }
-        if (k & K_Y && used[cur]) { if (ask) { used[cur] = 0; ask = 0; sfx(SFX_BACK); } else { ask = 1; sfx(SFX_KEY); } }
+        if (k & K_X && used[cur]) for (int i = 0; i < NPROF; i++) if (!used[i]) { profiles[i] = *p; used[i] = 1; core_of[i] = core_of[cur]; cur = i; sfx(SFX_SAVE); break; }
+        if (k & K_Y && used[cur]) { if (ask) { used[cur] = 0; ask = 0; sfx(SFX_DELETE); } else { ask = 1; sfx(SFX_SWITCH); } }
     } else if (view == EDIT) {
-        if (dy) { do field = (int)cycle((unsigned)field, dy, NF); while (!selectable(field)); sfx(SFX_MOVE); }
-        if (dx) { change(p, dx); sfx(SFX_KEY); }
+        if (dy) { do field = (int)cycle((unsigned)field, dy, NF); while (!selectable(field)); sfx(SFX_MOVE | (unsigned)field << 8); }
+        if (dx) { change(p, dx); sfx(field >= F_VIDEO && field != F_MAPS ? SFX_LOCK : SFX_SWITCH); }
         if (k & K_A && field == F_MAPS) {
-            view = MAPS; mfield = MF_PAD; note_txt = ""; sfx(SFX_KEY);
+            view = MAPS; mfield = MF_PAD; note_txt = ""; sfx(SFX_ENTER);
             mpad = p->settings & 32 ? (int)pad_index(p) : mpad;                   // se abre por el mando del perfil
             while (!mpad || !supported((unsigned)mpad)) mpad = (int)cycle((unsigned)mpad, 1, NPADS);
         }
-        if (k & K_A && field == F_NAME) { memset(buf, 0, sizeof buf); memcpy(buf, p->name, NAME_LEN); kx = ky = lower = 0; view = KEYS; sfx(SFX_KEY); }
+        if (k & K_A && field == F_NAME) { memset(buf, 0, sizeof buf); memcpy(buf, p->name, NAME_LEN); kx = ky = lower = 0; view = KEYS; sfx(SFX_ENTER); }
         if (k & K_B) { view = LIST; sfx(SFX_BACK); }
     } else {
         unsigned n = slen(buf);
         if (dx) kx = (int)cycle((unsigned)kx, dx, 10);
         if (dy) ky = (int)cycle((unsigned)ky, dy, 4);
-        if (dx || dy) sfx(SFX_MOVE);
-        if (k & K_X) { lower ^= 1; sfx(SFX_MOVE); }
-        if (k & (K_A | K_Y) && n < NAME_LEN) { buf[n] = k & K_A ? key_at(kx, ky) : ' '; sfx(SFX_KEY); }
-        if (k & K_B && n) { buf[n - 1] = 0; sfx(SFX_BACK); }
-        if (k & K_START) { if (n) { memcpy(p->name, buf, NAME_LEN); tune_ok(); } view = EDIT; }
+        if (dx || dy) sfx(SFX_MOVE | (unsigned)(kx + ky) << 8);
+        if (k & K_X) { lower ^= 1; sfx(SFX_SWITCH); }
+        if (k & (K_A | K_Y) && n < NAME_LEN) { buf[n] = k & K_A ? key_at(kx, ky) : ' '; sfx(SFX_TYPE); }
+        if (k & K_B && n) { buf[n - 1] = 0; sfx(SFX_ERASE); }
+        if (k & K_START) { if (n) { memcpy(p->name, buf, NAME_LEN); sfx(SFX_SAVE); } view = EDIT; }
     }
 }
 
@@ -415,8 +416,7 @@ int main(void) {
     profiles[1].settings = 0x20 | 0x01 | 2 << 6;
     new_profile(2, "X Board", find("segaxboard"));
     sound_init();
-    say(SAY_HELLO);
-    song_play(1);
+    sfx(SFX_POWER);
     for (;;) {
         while (IO_FRAME == f) {}
         f = IO_FRAME;

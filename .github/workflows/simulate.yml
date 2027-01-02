@@ -5,7 +5,7 @@ name: Simulate
 on:
   push:
     branches: [toolbox2-proto]
-    paths: ['firmware/**', 'sim/soc/**', 'src/fpga/core/soc/**', 'tools/render_song/**', '.github/workflows/simulate.yml']
+    paths: ['firmware/**', 'sim/soc/**', 'src/fpga/core/soc/**', 'tools/render_sound/**', '.github/workflows/simulate.yml']
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [script, song, cores]
+        script: [script, sound, cores]
     steps:
       - uses: actions/checkout@v7
       - name: Tools
@@ -38,11 +38,6 @@ jobs:
           SECONDS=0
           SCRIPT=${{ matrix.script }}.py ./sim/soc/run.sh | tee log.txt
           echo "::notice title=${{ matrix.script }}::$(grep -E 'audio|I2S|LRCK|fin en' log.txt | tr '\n' ';') $((SECONDS / 60)) min"
-      - name: Compare with the quick render
-        if: matrix.script == 'song'
-        run: |
-          tools/render_song/run.sh 3900 render.wav say0@0
-          echo "::notice title=compare::$(python3 sim/soc/compare.py sim/soc/out/audio.wav render.wav)"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

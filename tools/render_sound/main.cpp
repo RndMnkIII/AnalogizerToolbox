@@ -1,5 +1,5 @@
-// Oir la cancion sin simular la CPU: el sound.c de verdad, compilado para el PC, tocando el jt51 de verdad.
-// Uso: render cuadros salida.raw [accion@cuadro ...]   (say0, say1, say2, ok, move, key, back, stop)
+// Oir los efectos sin simular la CPU: el sound.c de verdad, compilado para el PC, tocando el jt51 de verdad.
+// Uso: render cuadros salida.raw [accion@cuadro ...]   (fx0 .. fx12, o fx con altura: fx1.5; say0 .. say2)
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -30,11 +30,11 @@ void pcm_play(unsigned v, const int8_t *a, unsigned len, unsigned step, unsigned
 int main(int c, char **v) {
     m = new Vjt51; out = fopen(v[2], "wb"); int n = atoi(v[1]); long worst = 0;
     m->rst = 1; m->cs_n = m->wr_n = 1; for (int i = 0; i < 2000; i++) clk(); m->rst = 0; for (int i = 0; i < 200; i++) clk();
-    sound_init(); song_play(1);
+    sound_init();
     for (int f = 0; f < n; f++) {
         for (int i = 3; i < c; i++) { char *at = strchr(v[i], '@'); if (at && atoi(at + 1) == f) {
-            if (!strncmp(v[i], "say", 3)) say(v[i][3] - '0'); else if (!strncmp(v[i], "ok", 2)) tune_ok(); else if (!strncmp(v[i], "move", 4)) sfx(SFX_MOVE);
-            else if (!strncmp(v[i], "key", 3)) sfx(SFX_KEY); else if (!strncmp(v[i], "back", 4)) sfx(SFX_BACK); else if (!strncmp(v[i], "stop", 4)) song_play(0); } }
+            char *dot = strchr(v[i], '.');
+            if (!strncmp(v[i], "say", 3)) say(v[i][3] - '0'); else sfx(atoi(v[i] + 2) | (dot && dot < at ? atoi(dot + 1) << 8 : 0)); } }
         used = 0; sound_frame(); if (used > worst) worst = used;
         while (used < 59708) { clk(); used++; }                 // 3,58 MHz / 59,95 Hz
     }

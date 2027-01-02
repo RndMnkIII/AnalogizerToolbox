@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""firmware/samples.h: bateria y efectos sintetizados, y la voz de Analogizer Jr. (espeak-ng).
+"""firmware/samples.h: efectos sintetizados, sacados del mundo del tubo,, y la voz de Analogizer Jr. (espeak-ng).
 
 Necesita numpy, scipy y espeak-ng. El resultado esta en el repositorio: solo hace falta para cambiarlo.
 """
@@ -11,19 +11,15 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import butter, resample_poly, sosfilt
 
-R = 16000
+HI = 22050
 rng = np.random.default_rng(2151)
-
-
-def t(ms):
-    return np.arange(int(R * ms / 1000)) / R
 
 
 def env(x, decay):
     return np.exp(-x / (decay / 1000))
 
 
-def band(x, lo=None, hi=None, sr=R):
+def band(x, lo=None, hi=None, sr=HI):
     if lo:
         x = sosfilt(butter(2, lo, "high", fs=sr, output="sos"), x)
     if hi:
@@ -35,127 +31,123 @@ def noise(n):
     return rng.uniform(-1, 1, n)
 
 
-def sweep(x, f0, f1, decay):
-    f = f1 + (f0 - f1) * np.exp(-x / (decay / 1000))
-    return np.sin(2 * np.pi * np.cumsum(f) / R)
-
-
-def room(x, sr, wet=.3, tail=450, dark=5000):
-    """Reverberacion grabada en la propia muestra: el hardware no tiene, y es lo que da profundidad."""
+def room(x, sr, wet=.3, tail=200, dark=5000):
+    """Sala grabada en la propia muestra: el hardware no tiene reverberacion."""
     n = int(sr * tail / 1000)
-    ir = band(noise(n), 250, dark, sr) * np.exp(-np.arange(n) / (sr * tail / 5000))
+    ir = band(noise(n), 250, min(dark, sr * .45), sr) * np.exp(-np.arange(n) / (sr * tail / 5000))
     w = np.convolve(x, ir)
     x = np.concatenate([x, np.zeros(len(w) - len(x))])
     return x + w * wet * np.abs(x).max() / np.abs(w).max()
 
 
-def saws(x, f, n=7, width=.011):
-    """Diente de sierra de n voces desafinadas."""
-    return sum(2 * ((f * (1 + width * (k / (n - 1) * 2 - 1)) * x + rng.uniform()) % 1) - 1 for k in range(n)) / n
+def tone(x, f):
+    """Seno de frecuencia variable: f en Hz, un valor por muestra."""
+    return np.sin(2 * np.pi * np.cumsum(f * np.ones(len(x))) / HI)
 
 
-def hz(midi):
-    return 440 * 2 ** ((midi - 69) / 12)
-
-
-def kick():
-    """Redondo y corto, sin distorsion ni chasquido."""
-    x = t(210)
-    return sweep(x, 150, 47, 22) * env(x, 85) * np.minimum(x / .002, 1)
-
-
-def clap():
-    """Entre chasquido de dedos y palmada, con sala."""
-    x = t(70)
-    e = sum(env(np.maximum(x - d, 0), 4) * (x >= d) for d in (0, .009)) + .7 * env(np.maximum(x - .016, 0), 18) * (x >= .016)
-    return room(band(noise(len(x)), 1300, 4200) * e, R, .35, 130)
-
-
-def shaker():
-    x = t(60)
-    return band(noise(len(x)), 4800, 7600) * np.minimum(x / .012, 1) * env(x, 16)
-
-
-def filtered(a, sr, cut, q=.8):
-    """Paso bajo resonante de 12 dB cuyo corte cambia con el tiempo (cut en Hz, uno por muestra)."""
-    lo = bd = 0.
-    out = np.zeros(len(a))
-    for i, v in enumerate(a):
-        for _ in range(2):
-            f = 2 * np.sin(np.pi * cut[i] / (2 * sr))
-            lo += f * bd
-            bd += f * (v - lo - q * bd)
-        out[i] = lo
+def at(n, *parts):
+    """Coloca cada trozo en su milisegundo."""
+    out = np.zeros(int(HI * n / 1000))
+    for ms, p in parts:
+        i = int(HI * ms / 1000)
+        p = p[:len(out) - i]
+        out[i:i + len(p)] += p
     return out
 
 
-def bass(lo, hi, decay):
-    """Bajo de dientes de sierra, gordo y saturado despues del filtro. Nota base: re 2 (38)."""
-    sr, n = 48000, int(48000 * .33)
-    x = np.arange(n) / sr
-    a = saws(x, hz(38), 5, .007) + .5 * np.sign(np.sin(2 * np.pi * hz(38) * x))
-    a = filtered(a, sr, lo + hi * np.exp(-x / decay), .45)
-    a = np.tanh(2.6 * a / np.abs(a).max()) * np.minimum(x / .002, 1) * np.minimum((x[-1] - x) / .08, 1)
-    return resample_poly(a, 1, 3)
+def ms(n):
+    return np.arange(int(HI * n / 1000)) / HI
 
 
-def chord(notes):
-    """Acorde de house filtrado: resonancia, saturacion y un poco de sala."""
-    sr, n = 48000, int(48000 * .5)
-    x = np.arange(n) / sr
-    a = sum(saws(x, hz(m), 5, .008) for m in notes)
-    a = filtered(a, sr, 1300 + 7000 * np.exp(-x / .10), .5)
-    a = np.tanh(1.8 * a / np.abs(a).max()) * np.minimum(x / .003, 1) * np.exp(-x / .28)
-    return room(resample_poly(a, 1, 3), R, .3, 250)
+def ring(n, *modes):
+    """Golpe: suma de resonancias (Hz, caida en ms, nivel) y un chasquido."""
+    x = ms(n)
+    return sum(g * np.sin(2 * np.pi * f * x) * env(x, d) for f, d, g in modes) + .5 * band(noise(len(x)), 1500, None, HI) * env(x, 1.2)
 
 
-def talkbox():
-    """Sintetizador que habla: sierra y pulso a traves de una boca que hace 'uau'. Nota base: fa 4 (65)."""
-    sr, n = 48000, int(48000 * .44)
-    x = np.arange(n) / sr
-    f = hz(65) * (1 - .06 * np.exp(-x / .022))
-    ph = np.cumsum(f) / sr
-    src = 2 * (ph % 1) - 1 + .6 * (2 * ((ph * 1.006) % 1) - 1) + .5 * np.sign(np.sin(np.pi * 2 * ph) + .3)
-    out = 0
-    m = np.interp(x, [0, .07, .2, .44], [0, 1, .8, .1])                       # u -> a -> o
-    for (f0, f1), g, q in (((340, 780), 1, .22), ((800, 1350), .8, .16), ((2300, 2650), .8, .12), ((3300, 3500), .55, .1)):
-        c = f0 + (f1 - f0) * m
-        lo = bd = 0.
-        y = np.zeros(n)
-        for i in range(n):
-            k = 2 * np.sin(np.pi * c[i] / sr)
-            lo += k * bd
-            bd += k * (src[i] - lo - q * bd)
-            y[i] = bd * q
-        out = out + g * y
-    out = np.tanh(2.2 * out / np.abs(out).max()) * np.minimum(x / .006, 1) * np.minimum((x[-1] - x) / .2, 1)
-    return room(resample_poly(out, 1, 3), R, .25, 250)
+def relay():
+    """Rele de dos tiempos: el contacto pega y rebota."""
+    hit = ring(50, (3150, 5, 1), (1870, 8, .8), (240, 16, .9))
+    return room(at(75, (0, hit), (11, .55 * hit), (19, .2 * hit)), HI, .25, 60)
 
 
-def hat(decay, ms):
-    x = t(ms)
-    metal = sum(np.sign(np.sin(2 * np.pi * f * x)) for f in (3110, 4327, 5211, 6133, 7079)) / 5
-    return band(0.6 * metal + 0.7 * noise(len(x)), 5200) * env(x, decay)
+def power():
+    """Encendido de un tubo: rele, bobina de desmagnetizado, la alta tension subiendo y la estatica del cristal."""
+    x = ms(1050)
+    f = 50 * (1 + .012 * np.sin(2 * np.pi * 7 * x))
+    ph = 2 * np.pi * np.cumsum(f) / HI
+    coil = np.tanh(2.5 * (np.sin(ph) + .7 * np.sin(2 * ph) + .5 * np.sin(4 * ph + 1) + .35 * np.sin(6 * ph)))
+    rattle = band(noise(len(x)), 1400, 4200, HI) * np.maximum(np.sin(2 * ph), 0) ** 6
+    boom = (coil + 1.3 * rattle) * np.minimum(x / .012, 1) * (env(x, 190) + .12 * env(x, 600))
+    whine = .16 * tone(x, 7600 * (1 - np.exp(-x / .28)) + 300) * np.minimum(x / .2, 1) * np.minimum((x[-1] - x) / .5, 1)
+    crackle = band(noise(len(x)) * (rng.uniform(size=len(x)) > .992 + .0075 * x / x[-1]), 2000, None, HI) * np.minimum(np.maximum(x - .18, 0) / .1, 1)
+    return at(1050, (0, .8 * relay()), (28, boom + whine + .8 * crackle))
 
 
-def tom():
-    x = t(210)
-    return np.tanh(1.6 * sweep(x, 210, 105, 45) * env(x, 85)) + 0.12 * band(noise(len(x)), 900, 4000) * env(x, 18)
+def collapse():
+    """Apagado: la imagen se encoge a un punto y el cristal chisporrotea."""
+    x = ms(380)
+    zap = np.tanh(2 * tone(x, 60 + 6800 * np.exp(-x / .045))) * env(x, 75)
+    thump = tone(x, 48 + 130 * np.exp(-x / .03)) * env(x, 70)
+    crackle = band(noise(len(x)) * (rng.uniform(size=len(x)) > .985 + .014 * x / x[-1]), 2500, None, HI)
+    return .8 * zap + .9 * thump + .7 * crackle * np.minimum(x / .05, 1)
 
 
-def marimba(f, decay=45, ms=110):
-    x = t(ms)
-    return np.sin(2 * np.pi * f * x) * env(x, decay) + 0.35 * np.sin(2 * np.pi * 3.93 * f * x) * env(x, decay / 4)
+def channel():
+    """Cambio de canal: una rafaga de nieve que barre hacia arriba."""
+    x = ms(210)
+    n, out = noise(len(x)), np.zeros(len(x))
+    lo = bd = 0.
+    for i, v in enumerate(n):
+        k = 2 * np.sin(np.pi * (500 + 7500 * (x[i] / x[-1]) ** 1.6) / HI)
+        k = min(k, 1.2)
+        lo += k * bd
+        bd += k * (v - lo - .5 * bd)
+        out[i] = bd
+    return out * np.sin(np.pi * np.minimum(x / x[-1], 1)) ** 1.5
 
 
-def key():
-    x = t(45)
-    return band(noise(len(x)), 1800, 6000) * env(x, 4) + 0.6 * np.sin(2 * np.pi * 420 * x) * env(x, 9)
+def lock():
+    """La imagen pierde el sincronismo, se retuerce y engancha."""
+    x = ms(330)
+    loose = env(x, 75)
+    f = 1046 * (1 + .55 * loose * np.sin(2 * np.pi * 17 * x) + .25 * loose * np.sin(2 * np.pi * 41 * x))
+    a = np.tanh(1.5 * tone(x, f)) * (.35 + .65 * (np.sin(2 * np.pi * 60 * x) > -.4 - 2 * (1 - loose)))
+    return (a * .7 + .9 * band(noise(len(x)), 1500, None, HI) * loose ** 1.5) * np.minimum(x / .004, 1) * np.minimum((x[-1] - x) / .12, 1)
 
 
-def back():
-    x = t(150)
-    return np.tanh(1.5 * sweep(x, 620, 190, 50) * env(x, 60))
+def hold():
+    """Imagen rodando: no vale."""
+    x = ms(330)
+    buzz = 2 * ((118 * x) % 1) - 1 + 2 * ((125 * x) % 1) - 1
+    bars = (np.sin(2 * np.pi * (11 - 9 * x) * x) > -.25).astype(float)
+    bars = np.convolve(bars, np.ones(72) / 72, "same")
+    return band(np.tanh(1.4 * buzz), 90, 3200, HI) * bars * np.minimum((x[-1] - x) / .08, 1)
+
+
+def plug():
+    """Un conector que entra: roce, tope y clic."""
+    x = ms(70)
+    scrape = .35 * band(noise(len(x)), 1800, 6500, HI) * (x / x[-1]) ** 2 * (.6 + .4 * np.sin(2 * np.pi * 130 * x))
+    return room(at(150, (0, scrape), (66, ring(80, (155, 24, 1.3), (980, 10, .6), (2600, 5, .7))), (84, .6 * ring(30, (3900, 4, 1), (2200, 5, .5)))), HI, .25, 60)
+
+
+def disk():
+    """Cabezal escribiendo: saltos cortos e irregulares."""
+    parts, t0 = [], 0
+    for gap, f, g in ((0, 820, 1), (38, 1010, .7), (31, 900, .8), (31, 1120, .6), (62, 820, 1), (27, 960, .7), (27, 1060, .7), (27, 1180, .6), (70, 700, 1)):
+        t0 += gap
+        parts.append((t0, g * ring(40, (f, 9, 1), (f * 2.3, 5, .6), (190, 14, .7))))
+    return room(at(390, *parts), HI, .2, 60)
+
+
+def typed():
+    """Tecla mecanica: baja y sube."""
+    return at(80, (0, ring(35, (2700, 3, 1), (1250, 6, .6), (330, 10, .7))), (46, .35 * ring(25, (3600, 3, 1), (1700, 4, .5))))
+
+
+def tick():
+    return ring(22, (2350, 3.5, 1), (4700, 2, .4))
 
 
 def voice(text, speed=150, pitch=78):
@@ -175,11 +167,9 @@ def voice(text, speed=150, pitch=78):
     return np.tanh(2.4 * a)
 
 
-S = [("KICK", kick(), R), ("CLAP", clap(), R), ("HAT", shaker(), R), ("OPENHAT", .8 * hat(38, 110), R), ("TOM", tom(), R),
-     ("MOVE", marimba(880), R), ("KEY", key(), R), ("BACK", back(), R),
-     ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025),
-     ("MAJ", chord((58, 65, 70, 72, 74)), R), ("MIN", chord((57, 64, 67, 69, 72)), R),   # si bemol con novena; la menor septima
-     ("TALK", talkbox(), R), ("DARK", bass(150, 500, .07), R), ("GROWL", bass(420, 6200, .075), R)]
+S = [("TICK", tick(), HI), ("TYPE", typed(), HI), ("RELAY", relay(), HI), ("CHANNEL", channel(), HI), ("PLUG", plug(), HI),
+     ("LOCK", lock(), HI), ("HOLD", hold(), HI), ("DISK", disk(), HI), ("COLLAPSE", collapse(), HI), ("POWER", power(), HI),
+     ("V_HELLO", voice("Analogizer!", 135), 11025), ("V_SAVED", voice("Got it!"), 11025), ("V_NO", voice("Oh oh!"), 11025)]
 out = ["// Generado por tools/gen_samples.py: no editar", "#pragma once", "#include <stdint.h>"]
 data, rows = [], []
 for name, a, sr in S:
